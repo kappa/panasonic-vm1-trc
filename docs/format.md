@@ -57,9 +57,9 @@ and a block is 0.28 s.
 0x30 bytes zeroed: no signature and no codec name. Such files can only be recognised by their surroundings
 (`SD_VOICE.TKM` next to them).
 
-Not known: the meaning of the mode word and of the two unknown fields; the mode words, sample rates and block
-layouts of the FQ and SP recording modes; stereo files; anything about the ADPCM2 and G.726 layouts (for ADPCM2
-see github.com/vvant/vm1-decoder).
+Not known: the meaning of the two unknown fields; whether the second half of the mode word is the mode number of
+section 5.1, which would give the layouts of the two lower-rate modes; stereo files; anything about the ADPCM2 and
+G.726 layouts (for ADPCM2 see github.com/vvant/vm1-decoder).
 
 ## 3. `SD_VOICE.TKM`
 

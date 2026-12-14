@@ -57,4 +57,72 @@ python3 -c "import random,sys; sys.stdout.buffer.write(random.Random(7).randbyte
 check "robust: 1 MB of random bytes" san build/noise.bin build/noise.pcm
 check "robust: 1 MB of random bytes in 24-byte slots" san --fixed24 build/noise.bin build/noise24.pcm
 
+# --- cli: trcdec on VM1 files ---
+cli() {
+T=build/cli; rm -rf $T; mkdir -p $T
+D=build/trcdec
+en=$S/dictation-en.vm1
+want=$(grep ' dictation-en$' tests/expected.md5 | cut -d' ' -f1)
+u32() { od -An -tu4 -j$2 -N4 "$1" | tr -d ' '; }
+data_md5() { tail -c +45 "$1" | md5sum | cut -d' ' -f1; }
+run() { rc=0; "$@" 2>$T/err || rc=$?; }   # sets rc, stderr in $T/err
+
+run $D $en $T/en.wav
+check "cli: decodes a recording" [ $rc = 0 ]
+check "cli: WAV is a 44-byte header and 381 frames" [ "$(stat -c %s $T/en.wav)" = $((44 + 381 * 320)) ]
+check "cli: WAV header: PCM, mono, 12000 Hz, 16 bit, sizes" [ "$(od -An -tx1 -N44 $T/en.wav | tr -d ' \n')" = \
+  "5249464664dc010057415645666d74201000000001000100e02e0000c05d0000020010006461746140dc0100" ]
+check "cli: audio is bit-identical to the reference" [ "$(data_md5 $T/en.wav)" = "$want" ]
+
+$D - - < $en > $T/pipe.wav 2>/dev/null
+check "cli: stdin to stdout gives the same audio" [ "$(data_md5 $T/pipe.wav)" = "$want" ]
+check "cli: stdout WAV has open-ended sizes" [ "$(u32 $T/pipe.wav 4) $(u32 $T/pipe.wav 40)" = "4294967295 4294967295" ]
+
+head -c 512 $en > $T/hdr.vm1
+run $D $T/hdr.vm1 $T/hdr.wav
+check "cli: header only: empty WAV" [ "$rc $(stat -c %s $T/hdr.wav) $(u32 $T/hdr.wav 40)" = "0 44 0" ]
+head -c 612 $en > $T/cut.vm1
+run $D $T/cut.vm1 $T/cut.wav
+check "cli: cut inside a frame: 4 whole frames" [ "$rc $(stat -c %s $T/cut.wav)" = "0 $((44 + 4 * 320))" ]
+check "cli: cut inside a frame: says so" grep -q "incomplete" $T/err
+
+patch() { cp $en $T/$1; printf "$3" | dd of=$T/$1 bs=1 seek=$2 conv=notrunc 2>/dev/null; }
+patch adpcm.vm1 26 'ADPCM2\0\0'
+run $D $T/adpcm.vm1 $T/adpcm.wav
+check "cli: other codec: exit 2, named, no output" [ $rc = 2 -a ! -e $T/adpcm.wav ] && check "cli: other codec named" grep -q ADPCM2 $T/err
+patch mode.vm1 34 '\001\000\001\000'
+run $D $T/mode.vm1 $T/mode.wav
+check "cli: other mode: exit 2, no output" [ $rc = 2 -a ! -e $T/mode.wav ]
+check "cli: other mode: mode word shown" grep -q "01 00 01 00" $T/err
+for f in $S/dictation-jp-mo.vm1 docs/format.md; do
+  run $D $f $T/no.wav
+  check "cli: $(basename $f) is not accepted" [ $rc = 2 -a ! -e $T/no.wav ]
+  check "cli: $(basename $f): reason" grep -q "not a Panasonic SD Voice" $T/err
+done
+run $D $en $T/nodir/x.wav
+check "cli: unwritable output: exit 1" [ $rc = 1 ]
+run $D $T/missing.vm1 $T/x.wav
+check "cli: missing input: exit 1" [ $rc = 1 ]
+run $D
+check "cli: no arguments: exit 1 and usage" [ $rc = 1 ] && check "cli: usage text" grep -q usage $T/err
+
+run $D --raw -r 8000 tests/vectors/mix.bin $T/raw.wav
+check "cli: --raw decodes a bare frame stream" [ "$rc $(data_md5 $T/raw.wav)" = "0 $(grep ' mix$' tests/expected.md5 | cut -d' ' -f1)" ]
+check "cli: --raw -r sets the sample rate" [ "$(u32 $T/raw.wav 24)" = 8000 ]
+run $D --raw -r 8000 tests/vectors/oor.bin $T/oor.wav
+check "cli: limited frames: exit 0 and one warning" [ "$rc $(grep -c 'out-of-range' $T/err)" = "0 1" ]
+
+# 100 MB of audio blocks in 64 MB of address space
+python3 -c "
+import sys
+d = open('$en', 'rb').read()
+sys.stdout.buffer.write(d[:512])
+for _ in range(11400): sys.stdout.buffer.write(d[512:512 + 18 * 512])" > $T/big.vm1
+check "cli: 100 MB input in 64 MB of memory" sh -c "ulimit -v 65536; $D $T/big.vm1 - | wc -c | grep -qx $((44 + 11400 * 18 * 21 * 320))"
+rm -f $T/big.vm1
+}
+if [ ! -f "$S/dictation-en.vm1" ]; then echo "SKIP cli: no samples"
+elif [ -x build/trcdec ]; then cli
+else bad "cli: build/trcdec missing"; fi
+
 [ $fail = 0 ] && echo "all tests passed" || { echo "TESTS FAILED"; exit 1; }
