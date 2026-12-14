@@ -247,8 +247,8 @@ the original for some time even if all later frames are intact.
    values taken as 0), followed by gain control: the ratio of the subframe's input and output amplitudes is
    smoothed sample by sample, `gain = 0.9375·gain + ratio/16`, and applied. The result is the output.
 
-The original finally multiplies every sample by a volume factor that is 256/256 unless changed by a call no
-known program makes.
+The original finally multiplies every sample by a volume factor, which is 1 unless set through a separate
+function of the DLL (`vSet_volume`) that Voice Studio does not use.
 
 ### 5.6 Tables
 

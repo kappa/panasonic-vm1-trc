@@ -28,6 +28,22 @@ case "${1:-}" in
   oracle_pcm dictation-jp-pro
   cmp -s "$B/first.pcm" "$B/dictation-jp-pro.pcm" && ok "oracle: deterministic" || bad "oracle: two runs differ"
   ;;
+--private) # every *.VM1 under $TRC_PRIVATE_DIR: trcdec against the DLL. Prints counts and failing names only.
+  [ -d "${TRC_PRIVATE_DIR:-}" ] || { echo "set TRC_PRIVATE_DIR"; exit 1; }
+  same=0; differ=0; skipped=0
+  find "$TRC_PRIVATE_DIR" -iname '*.vm1' | sort > "$B/list"
+  while IFS= read -r f; do
+    rc=0; build/trcdec "$f" "$B/p.wav" 2>/dev/null || rc=$?
+    if [ $rc = 2 ]; then skipped=$((skipped + 1)); continue; fi
+    python3 tools/vm1-to-frames.py "$f" "$B/p.bin"
+    tools/oracle.sh --fixed24 "$B/p.bin" "$B/p.pcm" </dev/null
+    if [ $rc = 0 ] && tail -c +45 "$B/p.wav" | cmp -s - "$B/p.pcm"; then same=$((same + 1))
+    else differ=$((differ + 1)); echo "DIFFERS: $f"; fi
+  done < "$B/list"
+  rm -f "$B/list" "$B/p.wav" "$B/p.bin" "$B/p.pcm" build/oracle/in.bin build/oracle/out.pcm
+  echo "private corpus: $same identical, $differ different, $skipped not TRC HQ"
+  [ $differ = 0 ] || fail=1
+  ;;
 diff) # diff [--fixed24] FRAMES.bin: first frame and sample where build/trcraw and the DLL disagree
   shift
   m=; [ "$1" = --fixed24 ] && { m=--fixed24; shift; }
