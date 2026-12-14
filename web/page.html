@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panasonic VM1 voice recordings to WAV</title>
+<style>
+:root {
+    color-scheme: light dark;
+    --fg: #1c1c1c; --dim: #666; --bg: #fafafa; --card: #fff; --line: #d8d8d8;
+    --accent: #0b5cad; --bad: #a32020;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --fg: #e8e8e8; --dim: #9a9a9a; --bg: #161616; --card: #202020;
+        --line: #3a3a3a; --accent: #6db3ff; --bad: #ff8a80;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0 auto; padding: 2rem 1rem 4rem; max-width: 44rem;
+    font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg);
+}
+h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+p { margin: .5rem 0; }
+.dim { color: var(--dim); font-size: .9rem; }
+#drop {
+    margin: 1.5rem 0; padding: 2.5rem 1rem; text-align: center;
+    border: 2px dashed var(--line); border-radius: 12px; background: var(--card);
+}
+#drop.over { border-color: var(--accent); }
+button, .save {
+    font: inherit; padding: .5rem 1.1rem; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    text-decoration: none; display: inline-block;
+}
+@media (prefers-color-scheme: dark) { button, .save { color: #101010; } }
+#list { list-style: none; margin: 0; padding: 0; }
+#list li {
+    margin: .75rem 0; padding: .75rem 1rem; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--card);
+}
+.row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.grow { flex: 1 1 12rem; }
+audio { width: 100%; margin-top: .5rem; }
+.bad { color: var(--bad); }
+details { margin-top: 2rem; }
+summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Panasonic VM1 voice recordings to WAV</h1>
+<p>For <code>MOB001.VM1</code> files from Panasonic IC recorders that use the TRC codec
+(RR-US360, RR-US530, RR-US630 and relatives). Each file becomes a WAV file that any
+player opens.</p>
+
+<div id="drop">
+    <p><button id="pick" type="button">Choose VM1 files</button></p>
+    <p class="dim">or drop them here</p>
+    <input id="files" type="file" accept=".vm1,.VM1" multiple hidden>
+</div>
+
+<p class="dim">The files are decoded on this computer, inside the browser. Nothing is
+uploaded, and the page works without a network connection once it is open.</p>
+
+<ul id="list"></ul>
+
+<details>
+<summary>Where are my recordings? What if a file is refused?</summary>
+<p>The recorder, or its SD card, holds them as
+<code>SD_VOICE/SD_VC001/MOB001.VM1</code>, <code>MOB002.VM1</code> and so on. The folders
+and files may be hidden: switch on "show hidden files" in the file manager. The
+<code>.TKM</code> and <code>.PLM</code> files next to them are indexes and are not needed
+here.</p>
+<p>A <code>.pvc</code> file from Panasonic's Voice Studio or Voice Editing is a ZIP
+archive: rename it to <code>.zip</code>, unpack it and use the <code>.VM1</code> files
+inside.</p>
+<p>Recorders of other series (RR-US520/620, RR-XR320/330) store a different codec,
+ADPCM2, in files of the same name. This page says so when it meets one; see
+<code>github.com/vvant/vm1-decoder</code> for those.</p>
+</details>
+
+<script>
+/*core-begin*/
+const WASM_B64 = "@WASM@";
+const SAMPLES_PER_FRAME = 160, FRAME_SIZE = 24;
+let codecPromise;
+
+/* The decoder: the exports of the WebAssembly module built from src/trc.c. */
+function loadCodec() {
+    if (!codecPromise) {
+        const bytes = Uint8Array.from(atob(WASM_B64), (c) => c.charCodeAt(0));
+        codecPromise = WebAssembly.instantiate(bytes, {})
+            .then((r) => r.instance.exports);
+    }
+    return codecPromise;
+}
+
+function wavHeader(rate, dataBytes) {
+    const h = new DataView(new ArrayBuffer(44));
+    const tag = (at, s) => [...s].forEach((c, i) => h.setUint8(at + i, c.charCodeAt(0)));
+    tag(0, "RIFF"); h.setUint32(4, dataBytes + 36, true);
+    tag(8, "WAVEfmt "); h.setUint32(16, 16, true);
+    h.setUint16(20, 1, true);            /* PCM */
+    h.setUint16(22, 1, true);            /* mono */
+    h.setUint32(24, rate, true);
+    h.setUint32(28, rate * 2, true);
+    h.setUint16(32, 2, true);
+    h.setUint16(34, 16, true);
+    tag(36, "data"); h.setUint32(40, dataBytes, true);
+    return new Uint8Array(h.buffer);
+}
+
+/* data: the bytes of a .VM1 file. Returns { wav, rate, seconds, limited } or throws
+   an Error whose message can be shown to the user. */
+function vm1ToWav(codec, data) {
+    const maxFrames = Math.floor(data.length / FRAME_SIZE) + 1;
+    const outBytes = maxFrames * SAMPLES_PER_FRAME * 2;
+
+    codec.reset();
+    const inPtr = codec.alloc(Math.max(data.length, 1));
+    const outPtr = codec.alloc(outBytes);
+    if (!inPtr || !outPtr)
+        throw new Error("The file is too large for the browser's memory.");
+    new Uint8Array(codec.memory.buffer, inPtr, data.length).set(data);
+
+    const frames = codec.decode(inPtr, data.length, outPtr);
+    if (frames === -1)
+        throw new Error("This is not a Panasonic SD Voice recording.");
+    if (frames === -2) {
+        const mem = new Uint8Array(codec.memory.buffer);
+        let name = "";
+        for (let p = codec.codec(); mem[p] >= 0x20 && mem[p] < 0x7f; p++)
+            name += String.fromCharCode(mem[p]);
+        throw new Error(name === "ADPCM2"
+            ? "This recording uses the ADPCM2 codec, not TRC. " +
+              "A decoder for it: github.com/vvant/vm1-decoder"
+            : `This recording uses the codec "${name}", not TRC.`);
+    }
+    if (frames < 0)
+        throw new Error("This TRC recording is in a mode that has not been seen " +
+            "before (not HQ). Please send it to the authors: such files are wanted.");
+
+    const dataBytes = frames * SAMPLES_PER_FRAME * 2;
+    const rate = codec.rate();
+    const wav = new Uint8Array(44 + dataBytes);
+    wav.set(wavHeader(rate, dataBytes));
+    /* WebAssembly memory is little-endian, as WAV is */
+    wav.set(new Uint8Array(codec.memory.buffer, outPtr, dataBytes), 44);
+    return {
+        wav, rate, limited: codec.limited(),
+        seconds: frames * SAMPLES_PER_FRAME / rate,
+    };
+}
+/*core-end*/
+
+const list = document.getElementById("list");
+const drop = document.getElementById("drop");
+const input = document.getElementById("files");
+
+function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+}
+
+function clock(seconds) {
+    const s = Math.round(seconds);
+    const pad = (n) => String(n).padStart(2, "0");
+    return (s >= 3600 ? Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60)
+                      : Math.floor(s / 60)) + ":" + pad(s % 60);
+}
+
+async function convert(file) {
+    const item = el("li");
+    const row = el("div", "row");
+    const info = el("div", "grow");
+    info.append(el("div", "name", file.name), el("div", "dim", "decoding..."));
+    row.append(info);
+    item.append(row);
+    list.prepend(item);
+    try {
+        const codec = await loadCodec();
+        const r = vm1ToWav(codec, new Uint8Array(await file.arrayBuffer()));
+        const url = URL.createObjectURL(new Blob([r.wav], { type: "audio/wav" }));
+        const save = el("a", "save", "Save WAV");
+        save.href = url;
+        save.download = file.name.replace(/\.vm1$/i, "") + ".wav";
+        info.lastChild.textContent = clock(r.seconds) + (r.limited
+            ? `, ${r.limited} damaged frames: the sound there may be wrong` : "");
+        row.append(save);
+        const audio = el("audio");
+        audio.controls = true;
+        audio.preload = "metadata";
+        audio.src = url;
+        item.append(audio);
+    } catch (e) {
+        info.lastChild.textContent = e instanceof WebAssembly.RuntimeError || e instanceof RangeError
+            ? "The file is too large for the browser's memory." : e.message;
+        info.lastChild.className = "bad";
+    }
+}
+
+async function convertAll(files) {
+    for (const f of files)
+        await convert(f);
+}
+
+document.getElementById("pick").addEventListener("click", () => input.click());
+input.addEventListener("change", () => { convertAll([...input.files]); input.value = ""; });
+for (const type of ["dragenter", "dragover"])
+    window.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); });
+window.addEventListener("dragleave", () => drop.classList.remove("over"));
+window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    drop.classList.remove("over");
+    convertAll([...e.dataTransfer.files]);
+});
+</script>
+</body>
+</html>

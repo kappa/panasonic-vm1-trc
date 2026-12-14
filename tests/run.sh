@@ -106,6 +106,32 @@ if [ -f "$S/dictation-en.tkm" ]; then
   check "info: index of a public sample" [ "$(info $S/dictation-en.tkm)" = "$S/dictation-en.tkm: track 1, 2005-05-13 11:52:00, 5.0 s, 9288 bytes, \"Dictation_Sample\"" ]
 fi
 
+# --- web: the page's decoder (WebAssembly) under Node gives the same WAV files as trcdec ---
+web() { node tests/web-check.js build/web/index.html "$@"; }
+if [ -f build/web/index.html ] && command -v node >/dev/null; then
+  mkdir -p build/webt
+  for f in tests/vectors/speech.vm1 $(ls $S/dictation-en.vm1 $S/comm-ram-23.vm1 2>/dev/null); do
+    n=$(basename $f .vm1)
+    build/trcdec $f build/webt/$n.ref.wav 2>/dev/null
+    web $f build/webt/$n.wav >/dev/null 2>&1 || true
+    check "web: $n: same WAV as trcdec" cmp -s build/webt/$n.wav build/webt/$n.ref.wav
+  done
+  check "web: reports the length" [ "$(web tests/vectors/speech.vm1 build/webt/x.wav)" = "12000 Hz, 11.1 s, 0 limited" ]
+  head -c 5000 tests/vectors/speech.vm1 > build/webt/cut.vm1
+  build/trcdec build/webt/cut.vm1 build/webt/cut.ref.wav 2>/dev/null
+  web build/webt/cut.vm1 build/webt/cut.wav >/dev/null 2>&1 || true
+  check "web: truncated recording: same WAV as trcdec" cmp -s build/webt/cut.wav build/webt/cut.ref.wav
+  rc=0; web build/adpcm.vm1 build/webt/x.wav >/dev/null 2>build/webt/err || rc=$?
+  check "web: ADPCM2 is refused with a pointer" [ $rc = 2 ] && check "web: ADPCM2 message" grep -q "vvant/vm1-decoder" build/webt/err
+  rc=0; web README.md build/webt/x.wav >/dev/null 2>build/webt/err || rc=$?
+  check "web: other file is refused" [ $rc = 2 -a -s build/webt/err ]
+  : > build/webt/empty; rc=0; web build/webt/empty build/webt/x.wav >/dev/null 2>&1 || rc=$?
+  check "web: empty file is refused" [ $rc = 2 ]
+  check "web: the page is one file without outside references" [ "$(grep -c -E '(src|href)="https?:' build/web/index.html)" = 0 ]
+else
+  echo "SKIP web: needs node and build/web/index.html (make web; needs wasm-ld)"
+fi
+
 # --- cli: trcdec on VM1 files ---
 cli() {
 T=build/cli; rm -rf $T; mkdir -p $T
