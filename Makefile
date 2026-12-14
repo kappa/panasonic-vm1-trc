@@ -7,7 +7,7 @@ CFLAGS  += -std=c99 -Wall -Wextra -pedantic
 
 CODEC = src/trc.c src/trc_tables.c
 
-.PHONY: all test lint memcheck web clean
+.PHONY: all test lint memcheck web docs clean
 all: build/trcdec build/trcdec-san build/trcraw build/trcraw-san
 
 build/trcdec: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_tables.h
@@ -29,13 +29,18 @@ build/trcdec-san: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_ta
 WASM_LD ?= $(shell command -v wasm-ld || ls /usr/lib64/llvm*/bin/wasm-ld 2>/dev/null | tail -n 1)
 WEB_SRC  = web/wasm.c web/libc.c src/vm1.c $(CODEC)
 web: build/web/index.html
-build/web/index.html: web/page.html tools/build-web.py $(WEB_SRC) web/include/string.h src/trc.h src/vm1.h src/trc_tables.h
+WEB_ALL := $(shell python3 tools/build-web.py --sources)
+build/web/index.html: $(WEB_ALL)
 	@mkdir -p build/web/obj
 	cd build/web/obj && clang --target=wasm32 -mcpu=mvp -O2 -std=c99 -Wall -Wextra -ffreestanding -fno-builtin \
 	  -nostdinc -isystem $$(clang -print-resource-dir)/include -I../../../web/include -I../../../src \
 	  -c $(addprefix ../../../,$(WEB_SRC))
 	$(WASM_LD) --no-entry --strip-all --export-dynamic -z stack-size=65536 -o build/web/trc.wasm build/web/obj/*.o
-	python3 tools/build-web.py web/page.html build/web/trc.wasm $@
+	python3 tools/build-web.py build/web/trc.wasm $@
+
+# The committed copy of the page, served as the project's web site. Run after changing its sources.
+docs: build/web/index.html
+	cp build/web/index.html docs/index.html
 ifneq ($(WASM_LD),)
 all: build/web/index.html
 endif

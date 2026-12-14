@@ -26,10 +26,13 @@ Signatures: `file -m magic/panasonic-sd-voice MOB001.VM1`.
 
 ## Without installing anything
 
-`make web` builds `build/web/index.html`: one self-contained page of about 40 KB with the decoder inside as
-WebAssembly. Open it in a browser, drop `.VM1` files on it, play them or save them as WAV. The files never
+`docs/index.html` is one self-contained page of about 40 KB with the decoder inside as WebAssembly. Open it in a browser, drop `.VM1` files on it, play them or save them as WAV. The files never
 leave the computer, and the page works offline, from a web server or from disk. Its output is byte for byte
-that of `trcdec`. The build needs clang with the wasm32 target and `wasm-ld` (package `lld`).
+that of `trcdec`.
+
+The page is built by `make web` (into `build/web/`; needs clang with the wasm32 target and `wasm-ld`, package
+`lld`) and copied to `docs/` by `make docs`. It shows a source id at the bottom: a hash of the files it was built
+from, printed by `tools/build-web.py --source-id`. `make test` fails if the committed page is behind the sources.
 
 ## What is supported
 

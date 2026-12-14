@@ -107,8 +107,16 @@ if [ -f "$S/dictation-en.tkm" ]; then
 fi
 
 # --- web: the page's decoder (WebAssembly) under Node gives the same WAV files as trcdec ---
-web() { node tests/web-check.js build/web/index.html "$@"; }
-if [ -f build/web/index.html ] && command -v node >/dev/null; then
+# docs/index.html is the committed build; it carries a hash of the sources it was built from
+want=$(python3 tools/build-web.py --source-id)
+check "web: docs/index.html is built from the current sources ($want)" grep -q "name=\"source\" content=\"$want\"" docs/index.html
+check "web: the page shows its source id" grep -q "<span id=\"source\">$want</span>" docs/index.html
+PAGE=docs/index.html; [ -f build/web/index.html ] && PAGE=build/web/index.html
+web() { node tests/web-check.js $PAGE "$@"; }
+if [ -f $PAGE ] && command -v node >/dev/null; then
+  node tests/web-check.js docs/index.html tests/vectors/speech.vm1 build/docs.wav >/dev/null 2>&1 || true
+  build/trcdec tests/vectors/speech.vm1 build/docs.ref.wav 2>/dev/null
+  check "web: the committed page gives the same WAV as trcdec" cmp -s build/docs.wav build/docs.ref.wav
   mkdir -p build/webt
   for f in tests/vectors/speech.vm1 $(ls $S/dictation-en.vm1 $S/comm-ram-23.vm1 2>/dev/null); do
     n=$(basename $f .vm1)
@@ -127,9 +135,9 @@ if [ -f build/web/index.html ] && command -v node >/dev/null; then
   check "web: other file is refused" [ $rc = 2 -a -s build/webt/err ]
   : > build/webt/empty; rc=0; web build/webt/empty build/webt/x.wav >/dev/null 2>&1 || rc=$?
   check "web: empty file is refused" [ $rc = 2 ]
-  check "web: the page is one file without outside references" [ "$(grep -c -E '(src|href)="https?:' build/web/index.html)" = 0 ]
+  check "web: the page is one file without outside references" [ "$(grep -c -E '(src|href)="https?:' $PAGE)" = 0 ]
 else
-  echo "SKIP web: needs node and build/web/index.html (make web; needs wasm-ld)"
+  echo "SKIP web: needs node"
 fi
 
 # --- cli: trcdec on VM1 files ---
