@@ -1,0 +1,24 @@
+
+#------------------------------------------------------------------------------
+# panasonic-sd-voice: file(1) magic for Panasonic SD Voice recordings
+#
+# Panasonic IC recorders (RR-US, RR-XR, RR-QR series, about 2000-2008) and the
+# PC software Voice Studio / Voice Editing. Files are named MOBnnn.VM1 and live
+# in SD_VOICE/SD_VCnnn/. The codec name at offset 0x1A is one of TRC, ADPCM2, G.726.
+# Some VM1 files (seen with a zero-filled header) do not carry this signature.
+0	string	\002\000Panasonic\ SD\ Voice	Panasonic SD Voice recording
+!:mime	audio/x-panasonic-vm1
+!:ext	vm1
+>0x1A	string	>\0	\b, %.8s codec
+
+# SD_VOICE.TKM: track index, one 1024-byte record per recording; title at 0x101.
+0	string	M4\0
+>4	string	\0\0\0\0\0\0\004\0
+>>0x28	belong	0x00000200
+>>>0x34	belong	0x00000010	Panasonic SD Voice track index
+!:ext	tkm
+>>>>0x101	string	>\0	\b, first title "%.64s"
+
+# SD_VOICE.PLM: playlist
+0	string	M1\0\0SD-VOICE	Panasonic SD Voice playlist
+!:ext	plm
