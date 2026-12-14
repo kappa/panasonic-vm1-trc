@@ -20,5 +20,5 @@ pcm 8000 "$T/8.pcm"; tools/oracle.sh --encode 1 1 "$T/8.pcm" $V/enc-mid.bin
 pcm 12000 "$T/12.pcm"; tools/oracle.sh --encode 2 1 "$T/12.pcm" $V/enc-high.bin
 # as a recorder writes it: rate 2, no silence detection, in the container
 pcm 12000 "$T/12.pcm"; tools/oracle.sh --encode 2 0 "$T/12.pcm" "$T/hq.bin"
-python3 tools/frames-to-vm1.py "$T/hq.bin" $V/speech.vm1
+python3 tools/frames-to-vm1.py "$T/hq.bin" $V/speech.vm1 $V/speech.tkm
 rm -r "$T"

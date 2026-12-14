@@ -85,6 +85,27 @@ python3 -c "import random,sys; sys.stdout.buffer.write(random.Random(7).randbyte
 check "robust: 8 MB of random bytes" san build/noise.bin build/noise.pcm
 check "robust: 8 MB of random bytes in 24-byte slots" san --fixed24 build/noise.bin build/noise24.pcm
 
+# --- info ---
+info() { build/trcdec --info "$@" 2>&1; }
+check "info: recording" [ "$(info tests/vectors/speech.vm1)" = "tests/vectors/speech.vm1: TRC, 12000 Hz mono, 833 frames, 11.1 s" ]
+check "info: track index" [ "$(info tests/vectors/speech.tkm)" = 'tests/vectors/speech.tkm: track 1, 2026-12-14 12:00:00, 11.1 s, 20304 bytes, "speech"' ]
+check "info: track index is recognised by file" [ "$(file -b -m magic/panasonic-sd-voice tests/vectors/speech.tkm)" = 'Panasonic SD Voice track index, first title "speech"' ]
+check "info: several files" [ "$(info tests/vectors/speech.vm1 tests/vectors/speech.tkm | wc -l)" = 2 ]
+printf '\002\000Panasonic SD Voice\000\000\000\000\000\000ADPCM2\000\000\001\000\000\000' > build/adpcm.vm1
+check "info: other codec" [ "$(info build/adpcm.vm1)" = "build/adpcm.vm1: ADPCM2, mode 01 00 00 00, not decoded by trcdec" ]
+rc=0; build/trcdec --info README.md >/dev/null 2>build/info.err || rc=$?
+check "info: other file: exit 2 and a message" [ $rc = 2 -a -s build/info.err ]
+rc=0; build/trcdec --info README.md tests/vectors/speech.vm1 >build/info.out 2>/dev/null || rc=$?
+check "info: goes on after a file it does not know" [ $rc = 2 -a "$(wc -l < build/info.out)" = 1 ]
+printf 'M4\000\001' > build/short.tkm
+rc=0; build/trcdec --info build/short.tkm >/dev/null 2>&1 || rc=$?
+check "info: truncated index: exit 2" [ $rc = 2 ]
+{ head -c 257 tests/vectors/speech.tkm; printf '\223\307\033'; tail -c +261 tests/vectors/speech.tkm; } > build/sjis.tkm
+check "info: title bytes outside printable ASCII are escaped" [ "$(info build/sjis.tkm | cut -d, -f5)" = ' "\x93\xc7\x1bech"' ]
+if [ -f "$S/dictation-en.tkm" ]; then
+  check "info: index of a public sample" [ "$(info $S/dictation-en.tkm)" = "$S/dictation-en.tkm: track 1, 2005-05-13 11:52:00, 5.0 s, 9288 bytes, \"Dictation_Sample\"" ]
+fi
+
 # --- cli: trcdec on VM1 files ---
 cli() {
 T=build/cli; rm -rf $T; mkdir -p $T

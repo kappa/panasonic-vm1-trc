@@ -56,11 +56,94 @@ static int usage(void)
     fprintf(stderr,
             "usage: trcdec IN.vm1 OUT.wav\n"
             "       trcdec --raw -r RATE FRAMES OUT.wav\n"
+            "       trcdec --info FILE...\n"
             "Decodes a Panasonic SD Voice recording (TRC codec) to WAV. "
             "'-' is standard input or output.\n"
             "--raw takes TRC frames without a container, at the given sample "
-            "rate.\n");
+            "rate.\n"
+            "--info describes .VM1 recordings and SD_VOICE.TKM track "
+            "indexes.\n");
     return 1;
+}
+
+/** Print a string from a file: bytes outside printable ASCII as \\xNN. */
+static void print_escaped(const char *s)
+{
+    for (; *s; s++) {
+        unsigned char ch = (unsigned char)*s;
+
+        if (ch >= 0x20 && ch < 0x7f && ch != '\\')
+            putchar(ch);
+        else
+            printf("\\x%02x", ch);
+    }
+}
+
+/** Describe a .VM1 recording or an SD_VOICE.TKM track index on stdout. */
+static int info(const char *name)
+{
+    uint8_t buf[VM1_TRACK_SIZE];
+    FILE *f = fopen(name, "rb");
+    VM1Header h;
+    VM1Track t;
+    size_t n;
+    unsigned long long data, frames;
+    int ret;
+
+    if (!f) {
+        perror(name);
+        return 1;
+    }
+    memset(buf, 0, sizeof(buf));
+    n = read_full(f, buf, sizeof(buf));
+
+    if (n >= 2 && !vm1_parse_track(buf, &t)) {
+        for (; n == sizeof(buf) && !vm1_parse_track(buf, &t);
+             n = read_full(f, buf, sizeof(buf))) {
+            const uint8_t *d = t.date;
+
+            printf("%s: track %d, %02x%02x-%02x-%02x %02x:%02x:%02x, "
+                   "%.1f s, %lu bytes, \"", name, t.number, d[0], d[1], d[2],
+                   d[3], d[4], d[5], d[6], t.duration_ms / 1000.0,
+                   (unsigned long)t.data_size);
+            print_escaped(t.title);
+            printf("\"\n");
+        }
+        fclose(f);
+        if (n) {
+            fprintf(stderr, "trcdec: %s: track index ends inside a record\n",
+                    name);
+            return 2;
+        }
+        return 0;
+    }
+
+    ret = vm1_parse_header(buf, &h);
+    if (ret == VM1_NOT_VM1 || n < 0x26) {
+        fprintf(stderr, "trcdec: %s: neither a Panasonic SD Voice recording "
+                "nor a track index\n", name);
+        fclose(f);
+        return 2;
+    }
+    printf("%s: ", name);
+    print_escaped(h.codec);
+    if (ret != VM1_OK) {
+        printf(", mode %02x %02x %02x %02x, not decoded by trcdec\n",
+               h.mode[0], h.mode[1], h.mode[2], h.mode[3]);
+        fclose(f);
+        return 0;
+    }
+    data = n > VM1_HEADER_SIZE ? n - VM1_HEADER_SIZE : 0;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        data += n;
+    fclose(f);
+    n = data % VM1_BLOCK_SIZE;
+    if (n > VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE)
+        n = VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE;
+    frames = data / VM1_BLOCK_SIZE * VM1_FRAMES_PER_BLOCK + n / VM1_FRAME_SIZE;
+    printf(", %d Hz mono, %llu frames, %.1f s\n", h.sample_rate, frames,
+           (double)frames * TRC_FRAME_SAMPLES / h.sample_rate);
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -73,6 +156,17 @@ int main(int argc, char **argv)
     unsigned long long frames = 0, limited = 0;
     size_t n, incomplete = 0;
 
+    if (argc >= 3 && !strcmp(argv[1], "--info")) {
+        int i, ret = 0;
+
+        for (i = 2; i < argc; i++) {
+            int r = info(argv[i]);
+
+            if (r > ret)
+                ret = r;
+        }
+        return ret;
+    }
     if (argc == 6 && !strcmp(argv[1], "--raw") && !strcmp(argv[2], "-r")) {
         raw  = 1;
         rate = atoi(argv[3]);

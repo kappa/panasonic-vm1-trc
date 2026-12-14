@@ -75,6 +75,7 @@ A sequence of 1,024-byte records, one per recording. Numbers are big-endian.
 | 0x028 | 4 | `00 00 02 00` |
 | 0x034 | 4 | `00 00 00 10` |
 | 0x040 | 4 | size of the audio data in bytes (file size minus 0x200) |
+| 0x051 | 7 | recording time in BCD: `yyyy mm dd hh mm ss`, e.g. `20 05 10 27 20 14 00` |
 | 0x100 | 1 | `01` |
 | 0x101 | | title, zero-terminated; ASCII or Shift-JIS |
 

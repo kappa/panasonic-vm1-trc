@@ -19,6 +19,9 @@ The result is 16-bit mono WAV at 12 kHz. Recordings sit on the recorder or card 
 `SD_VOICE/SD_VCnnn/MOBnnn.VM1`. A `.pvc` file ("mail transfer format" of Voice Studio / Voice Editing) is a ZIP
 archive of such a tree: `unzip file.pvc` or `7z x file.pvc`.
 
+`build/trcdec --info SD_VOICE.TKM MOB*.VM1` lists what the recorder's index knows about each recording (number,
+recording time, length, title) and the codec and length of each file.
+
 Signatures: `file -m magic/panasonic-sd-voice MOB001.VM1`.
 
 ## What is supported

@@ -27,4 +27,17 @@ typedef struct {
  */
 int vm1_parse_header(const uint8_t hdr[VM1_HEADER_SIZE], VM1Header *h);
 
+#define VM1_TRACK_SIZE 1024    /* one record of SD_VOICE.TKM */
+
+typedef struct {
+    int      number;       /**< nnn of MOBnnn.VM1 */
+    uint32_t duration_ms;
+    uint32_t data_size;    /**< size of the audio data in bytes */
+    uint8_t  date[7];      /**< recording time, BCD: yyyy mm dd hh mm ss */
+    char     title[128];   /**< as stored (ASCII or Shift-JIS), NUL-terminated */
+} VM1Track;
+
+/** Reads one record of a track index. Returns 0, or -1 if it is not one. */
+int vm1_parse_track(const uint8_t rec[VM1_TRACK_SIZE], VM1Track *t);
+
 #endif /* VM1_H */
