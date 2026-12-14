@@ -11,20 +11,20 @@
 #define LAG_MAX      143  /* the excitation history is LAG_MAX + 1 samples */
 #define SID_GAIN_MAX 25
 
-/* Parameters of one subframe as carried in the bitstream. */
+/** Parameters of one subframe as carried in the bitstream. */
 typedef struct {
-    int16_t lag;       /* pitch lag, 18..143 */
-    int16_t acb_gain;  /* index of the adaptive codebook tap vector */
-    int16_t grid;      /* first position of the pulses */
-    int16_t amp;       /* amplitude index, relative to a prediction */
-    int16_t sign;      /* signs of the four pulses */
-    int16_t sign3;     /* type 2: signs of the three extra pulses */
-    int16_t pos;       /* positions of the four pulses, as one combinatorial index */
-    int16_t pos3;      /* type 2: positions of the three extra pulses */
+    int16_t lag;       /**< pitch lag, 18..143 */
+    int16_t acb_gain;  /**< index of the adaptive codebook tap vector */
+    int16_t grid;      /**< first position of the pulses */
+    int16_t amp;       /**< amplitude index, relative to a prediction */
+    int16_t sign;      /**< signs of the four pulses */
+    int16_t sign3;     /**< type 2: signs of the three extra pulses */
+    int16_t pos;       /**< positions of the four pulses, one combined index */
+    int16_t pos3;      /**< type 2: positions of the three extra pulses */
 } TRCSubframe;
 
 typedef struct {
-    int16_t cls;       /* 1 speech, 2 silence descriptor, 0 nothing transmitted */
+    int16_t cls;       /**< 1 speech, 2 silence descriptor, 0 nothing sent */
     int16_t sid_gain;
     int16_t lsp[3];
     TRCSubframe sub[4];
@@ -62,7 +62,7 @@ static int frame_type(uint8_t first)
     return t;
 }
 
-/* Lag of a subframe coded relative to the previous one. */
+/** Lag of a subframe coded relative to the previous one. */
 static int lag_base(int lag)
 {
     int base = lag - 1;
@@ -145,7 +145,10 @@ static int unpack_frame(const uint8_t *buf, TRCFrame *f)
 
 /* ---- spectral envelope ---- */
 
-/* LSP vector of the frame from its three codebook indices and the previous frame's vector. */
+/**
+ * LSP vector of the frame from its three codebook indices and the previous
+ * frame's vector.
+ */
 static void decode_lsp(const int16_t idx[3], const int16_t *prev, int16_t *lsp)
 {
     int i, pass;
@@ -155,7 +158,8 @@ static void decode_lsp(const int16_t idx[3], const int16_t *prev, int16_t *lsp)
     memcpy(lsp + 6, trc_lsp_cb2[idx[2]], 4 * sizeof(*lsp));
     for (i = 0; i < 10; i++)
         lsp[i] += trc_lsp_mean[i] +
-                  ((trc_lsp_pred[i] * (prev[i] - trc_lsp_mean[i]) + 0x4000) >> 15);
+                  ((trc_lsp_pred[i] * (prev[i] - trc_lsp_mean[i]) + 0x4000)
+                   >> 15);
 
     /* keep the frequencies ordered and apart */
     for (pass = 0; pass < 4; pass++) {
@@ -178,25 +182,32 @@ static void decode_lsp(const int16_t idx[3], const int16_t *prev, int16_t *lsp)
     memcpy(lsp, prev, 10 * sizeof(*lsp));
 }
 
-/* LSP vector for subframe i of nsub: linear interpolation between the previous and the current frame. */
-static void interpolate_lsp(const int16_t *cur, const int16_t *prev, int nsub, int i, int16_t *out)
+/**
+ * LSP vector for subframe i of nsub: linear interpolation between the previous
+ * and the current frame.
+ */
+static void interpolate_lsp(const int16_t *cur, const int16_t *prev, int nsub,
+                            int i, int16_t *out)
 {
     int w = (i + 1) * (0x10000 >> (nsub / 2 + 1));
     int k;
 
     for (k = 0; k < 10; k++)
-        out[k] = sat32((int64_t)prev[k] * 65536 - 2 * w * prev[k] + 2 * w * cur[k] + 0x8000) >> 16;
+        out[k] = sat32((int64_t)prev[k] * 65536 - 2 * w * prev[k] +
+                       2 * w * cur[k] + 0x8000) >> 16;
 }
 
-/* 32x16 bit multiplication keeping 31 fractional bits */
+/** 32x16 bit multiplication keeping 31 fractional bits */
 static int64_t mul32_16(int32_t x, int16_t y)
 {
     return 2 * (int64_t)((x >> 16) * y) + (((x & 0xffff) * y) >> 15);
 }
 
-/*
- * Convert LSP frequencies to the coefficients of the synthesis filter, in place.
- * Returns 1 if a frequency was negative: the original then reads in front of its cosine table.
+/**
+ * Convert LSP frequencies to the coefficients of the synthesis filter, in
+ * place.
+ * Returns 1 if a frequency was negative: the original then reads in front of
+ * its cosine table.
  */
 static int lsp_to_lpc(int16_t *lpc)
 {
@@ -212,7 +223,8 @@ static int lsp_to_lpc(int16_t *lpc)
         }
         int idx  = lpc[j] >> 8;
         int frac = ((lpc[j] & 0xff) << 7) + 0x40;
-        int64_t r = 2 * (int64_t)frac * (trc_cos[idx] - trc_cos[idx + 1]) - (int64_t)trc_cos[idx] * 65536;
+        int64_t r = 2 * (int64_t)frac * (trc_cos[idx] - trc_cos[idx + 1]) -
+                    (int64_t)trc_cos[idx] * 65536;
         lpc[j] = sat32(2 * r + 0x8000) >> 16;
     }
 
@@ -245,7 +257,10 @@ static int lsp_to_lpc(int16_t *lpc)
 
 /* ---- excitation ---- */
 
-/* Adaptive codebook: the past excitation at the pitch lag, through a three-tap filter. exc[-144..-1] is history. */
+/**
+ * Adaptive codebook: the past excitation at the pitch lag, through a three-tap
+ * filter. exc[-144..-1] is history.
+ */
 static void adaptive_codebook(int16_t *exc, const TRCSubframe *s, int len)
 {
     const int16_t *g = trc_acb_gain[s->acb_gain];
@@ -265,7 +280,10 @@ static int16_t sat16(int x)
     return x > 32767 ? 32767 : x < -32768 ? -32768 : x;
 }
 
-/* Place up to npulses pulses on the positions first, first + step, ... according to a combinatorial index. */
+/**
+ * Place up to npulses pulses on the positions first, first + step, ...
+ * according to a combinatorial index.
+ */
 static void place_pulses(int16_t *cb, int len, int first, int step, int npulses,
                          int index, int signs, int amp)
 {
@@ -285,30 +303,41 @@ static void place_pulses(int16_t *cb, int len, int first, int step, int npulses,
     }
 }
 
-/* Fixed codebook: a few pulses of equal amplitude, repeated at the pitch lag, added to the excitation. */
-static void fixed_codebook(int16_t *exc, const TRCSubframe *s, int16_t *gain_idx, int type, int len)
+/**
+ * Fixed codebook: a few pulses of equal amplitude, repeated at the pitch lag,
+ * added to the excitation.
+ */
+static void fixed_codebook(int16_t *exc, const TRCSubframe *s,
+                           int16_t *gain_idx, int type, int len)
 {
     const int16_t *g = trc_acb_gain[s->acb_gain];
     int16_t cb[80] = { 0 };
     int n, v, amp;
 
-    /* the amplitude index is coded relative to a prediction from the previous subframe */
+    /*
+     * the amplitude index is coded relative to a prediction from the previous
+     * subframe
+     */
     v = (((*gain_idx - 7) * 0x6000 + 0x4000) >> 15) + 7;
     v = v < 7 ? 7 : v > 17 ? 17 : v;
     v += s->amp - 7;
     *gain_idx = v < 0 ? 0 : v > 25 ? 25 : v;
     amp = trc_fcb_gain[*gain_idx];
 
-    place_pulses(cb, len, s->grid, type == 2 ? 2 : 4 >> type, 4, s->pos, s->sign, amp);
+    place_pulses(cb, len, s->grid, type == 2 ? 2 : 4 >> type, 4, s->pos,
+                 s->sign, amp);
     if (type == 2)
         place_pulses(cb, len, 1, 2, 3, s->pos3, s->sign3, amp);
 
     if (s->lag < len) {
-        cb[s->lag - 1] = sat16(cb[s->lag - 1] + ((cb[0] * g[2] + 0x4000) >> 15));
-        cb[s->lag]     = sat16(cb[s->lag] + ((cb[0] * g[1] + cb[1] * g[2] + 0x4000) >> 15));
+        cb[s->lag - 1] = sat16(cb[s->lag - 1] +
+                               ((cb[0] * g[2] + 0x4000) >> 15));
+        cb[s->lag]     = sat16(cb[s->lag] +
+                               ((cb[0] * g[1] + cb[1] * g[2] + 0x4000) >> 15));
         for (n = s->lag + 1; n < len; n++) {
             const int16_t *p = cb + n - s->lag;
-            cb[n] = sat16(cb[n] + ((p[-1] * g[0] + p[0] * g[1] + p[1] * g[2] + 0x4000) >> 15));
+            cb[n] = sat16(cb[n] + ((p[-1] * g[0] + p[0] * g[1] + p[1] * g[2] +
+                                    0x4000) >> 15));
         }
     }
     for (n = 0; n < len; n++)
@@ -317,7 +346,10 @@ static void fixed_codebook(int16_t *exc, const TRCSubframe *s, int16_t *gain_idx
 
 /* ---- synthesis ---- */
 
-/* All-pole synthesis filter, in place. buf[-10..-1] holds the previous output; lpc is Q13. */
+/**
+ * All-pole synthesis filter, in place. buf[-10..-1] holds the previous output;
+ * lpc is Q13.
+ */
 static void synthesis_filter(int16_t *buf, const int16_t *lpc, int len)
 {
     int n, k;
@@ -330,13 +362,13 @@ static void synthesis_filter(int16_t *buf, const int16_t *lpc, int len)
     }
 }
 
-/* Round the high half of a 64-bit accumulator to 16 bits with saturation. */
+/** Round the high half of a 64-bit accumulator to 16 bits with saturation. */
 static int16_t round16(int64_t acc)
 {
     return sat32((acc + 0x8000) & ~(int64_t)0xffff) >> 16;
 }
 
-/* sqrt(x / 2) for 0 <= x < 2^31 */
+/** sqrt(x / 2) for 0 <= x < 2^31 */
 static int isqrt(int32_t x)
 {
     int res = 0, bit;
@@ -349,7 +381,9 @@ static int isqrt(int32_t x)
     return res;
 }
 
-/* Left shift that brings m > 0 into [2^30, 2^31); negative for a right shift. */
+/**
+ * Left shift that brings m > 0 into [2^30, 2^31); negative for a right shift.
+ */
 static int norm_shift(int64_t m)
 {
     int s = 0;
@@ -368,7 +402,7 @@ static int64_t shift64(int64_t v, int s)
     return s < 0 ? v >> -s : v * ((int64_t)1 << s);
 }
 
-/* num / (2 * den), limited to 15 bits */
+/** num / (2 * den), limited to 15 bits */
 static int div15(int64_t num, int den)
 {
     if (den < 1 || num < 0 || (num >> 1) / den > 0x7fff)
@@ -376,12 +410,15 @@ static int div15(int64_t num, int den)
     return (num >> 1) / den;
 }
 
-/*
+/**
  * Formant postfilter with tilt compensation and gain control.
- * syn[-10..-1] and out[-10..-1] hold history. Finished sample n is stored at out[n - 10], so after the
- * call out[-10..len-11] is the output and out[len-10..len-1] is the filter history for the next call.
+ * syn[-10..-1] and out[-10..-1] hold history. Finished sample n is stored at
+ * out[n - 10], so after the
+ * call out[-10..len-11] is the output and out[len-10..len-1] is the filter
+ * history for the next call.
  */
-static void postfilter(int16_t *out, const int16_t *syn, const int16_t *lpc, int16_t *gain, int type, int len)
+static void postfilter(int16_t *out, const int16_t *syn, const int16_t *lpc,
+                       int16_t *gain, int type, int len)
 {
     int16_t num[10], den[10], h[40] = { 0 };
     int64_t r0 = 0, r1 = 0, e_in = 1, e_out = 1;
@@ -427,7 +464,8 @@ static void postfilter(int16_t *out, const int16_t *syn, const int16_t *lpc, int
     g = div15((int64_t)a * 512, b);
 
     for (n = -10; n < len - 10; n++) {
-        *gain  = sat32(((2 * (int64_t)*gain * 0x7800 + 0x8000) & ~(int64_t)0xffff) + (int64_t)g * 65536) >> 16;
+        *gain  = sat32(((2 * (int64_t)*gain * 0x7800 + 0x8000) &
+                        ~(int64_t)0xffff) + (int64_t)g * 65536) >> 16;
         out[n] = round16((int64_t)32 * out[n] * *gain);
     }
 }
@@ -454,12 +492,15 @@ static int64_t dot40(const int16_t *a, const int16_t *b)
     return 2 * acc;
 }
 
-/*
- * Three-tap predictor (Q11) of cur[0..39] from the signal at distance lag: the least-squares solution,
- * by Cramer's rule on normalised correlations. w[0..2] are the correlations of cur with the three taps'
+/**
+ * Three-tap predictor (Q11) of cur[0..39] from the signal at distance lag: the
+ * least-squares solution,
+ * by Cramer's rule on normalised correlations. w[0..2] are the correlations of
+ * cur with the three taps'
  * inputs, scaled by 2^shift.
  */
-static void pitch_taps(const int16_t *cur, int lag, int16_t taps[3], int16_t w[9], int *shift)
+static void pitch_taps(const int16_t *cur, int lag, int16_t taps[3],
+                       int16_t w[9], int *shift)
 {
     const int16_t *p = cur + lag;
     const int16_t *x[9] = { cur, cur, cur, p - 1, p, p + 1, p - 1, p, p - 1 };
@@ -500,11 +541,14 @@ static void pitch_taps(const int16_t *cur, int lag, int16_t taps[3], int16_t w[9
     }
 }
 
-/*
- * Pitch postfilter: emphasises the periodicity of the excitation before synthesis.
- * buf holds 144 samples of history and the 160 samples of the frame, which are modified.
+/**
+ * Pitch postfilter: emphasises the periodicity of the excitation before
+ * synthesis.
+ * buf holds 144 samples of history and the 160 samples of the frame, which are
+ * modified.
  */
-static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type, int nsub)
+static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type,
+                             int nsub)
 {
     int16_t scaled[304], taps[4][3] = { { 0 } }, lags[4] = { 0 };
     int64_t m = 0;
@@ -578,7 +622,9 @@ static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type, int nsub
         if (!lags[i])
             continue;
         for (n = 0; n < 40; n++) {
-            pred[n] = round16((2 * ((int64_t)taps[i][0] * p[n - 1] + taps[i][1] * p[n] + taps[i][2] * p[n + 1])) * 16);
+            pred[n] = round16((2 * ((int64_t)taps[i][0] * p[n - 1] +
+                                    taps[i][1] * p[n] +
+                                    taps[i][2] * p[n + 1])) * 16);
             ec += cur[n] * cur[n];
             ep += pred[n] * pred[n];
             cc += cur[n] * pred[n];
@@ -598,13 +644,16 @@ static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type, int nsub
             pred[n] = (pred[n] * w + 0x4000) >> 15;
         en[2] = (en[2] * w + 0x4000) >> 15;
         en[1] = (((en[1] * w + 0x4000) >> 15) * w + 0x4000) >> 15;
-        den = sat32(((int64_t)en[0] * 16384 + (int64_t)en[1] * 16384 + 2 * ((int64_t)en[2] * 0x4000 + 0x4000)) & ~(int64_t)0xffff) >> 16;
+        den = sat32(((int64_t)en[0] * 16384 + (int64_t)en[1] * 16384 +
+                     2 * ((int64_t)en[2] * 0x4000 + 0x4000)) &
+                    ~(int64_t)0xffff) >> 16;
         sc = 0x7fff;
         if ((int64_t)en[0] * 16384 < (int64_t)den * 65536)
             sc = div15((int64_t)en[0] * 16384, den);
         sc = isqrt(sc << 16);
         for (n = 0; n < 40; n++)
-            buf[144 + 40 * i + n] = round16(2 * (int64_t)sc * pred[n] + 2 * (int64_t)sc * cur[n]);
+            buf[144 + 40 * i + n] = round16(2 * (int64_t)sc * pred[n] +
+                                            2 * (int64_t)sc * cur[n]);
     }
 }
 
@@ -616,7 +665,10 @@ static int16_t cng_random(uint32_t *seed)
     return (int16_t)*seed;
 }
 
-/* One 40-sample subframe of noise; the gain moves 1/8 of the way to its target each time. */
+/**
+ * One 40-sample subframe of noise; the gain moves 1/8 of the way to its target
+ * each time.
+ */
 static void comfort_noise(TRCContext *c, int16_t *exc)
 {
     int target = trc_fcb_gain[c->sid_gain];
@@ -646,7 +698,8 @@ int trc_frame_size(uint8_t first_byte)
     return size[frame_type(first_byte)];
 }
 
-int trc_decode_frame(TRCContext *c, const uint8_t *frame, int16_t pcm[TRC_FRAME_SAMPLES])
+int trc_decode_frame(TRCContext *c, const uint8_t *frame,
+                     int16_t pcm[TRC_FRAME_SAMPLES])
 {
     int16_t buf[144 + 160], out[10 + 160], lsp[10], lpc[10];
     TRCFrame f;
@@ -657,7 +710,10 @@ int trc_decode_frame(TRCContext *c, const uint8_t *frame, int16_t pcm[TRC_FRAME_
     int limited = 0;
     int i;
 
-    /* The original decoder reads outside its buffers and tables for these values. */
+    /*
+     * The original decoder reads outside its buffers and tables for these
+     * values.
+     */
     for (i = 0; i < nsub; i++) {
         if (f.sub[i].lag > LAG_MAX) {
             f.sub[i].lag = LAG_MAX;
@@ -678,7 +734,8 @@ int trc_decode_frame(TRCContext *c, const uint8_t *frame, int16_t pcm[TRC_FRAME_
         memcpy(buf, c->exc, sizeof(c->exc));
         for (i = 0; i < nsub; i++) {
             adaptive_codebook(exc + i * len, &f.sub[i], len);
-            fixed_codebook(exc + i * len, &f.sub[i], &c->fcb_gain_idx, type, len);
+            fixed_codebook(exc + i * len, &f.sub[i], &c->fcb_gain_idx, type,
+                           len);
         }
         memcpy(c->exc, buf + 160, sizeof(c->exc));
         pitch_postfilter(buf, &f, type, nsub);
@@ -701,7 +758,8 @@ int trc_decode_frame(TRCContext *c, const uint8_t *frame, int16_t pcm[TRC_FRAME_
         interpolate_lsp(lsp, c->prev_lsp, nsub, i, lpc);
         limited |= lsp_to_lpc(lpc);
         synthesis_filter(exc + i * len, lpc, len);
-        postfilter(out + 10 + i * len, exc + i * len, lpc, &c->pf_gain, type > 2 ? 2 : type, len);
+        postfilter(out + 10 + i * len, exc + i * len, lpc, &c->pf_gain,
+                   type > 2 ? 2 : type, len);
     }
 
     memcpy(c->prev_lsp, lsp, sizeof(lsp));

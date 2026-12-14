@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /*
- * Test tool: decode a bare stream of TRC frames to raw PCM (s16, host byte order).
+ * Test tool: decode a bare stream of TRC frames to raw PCM (s16, host byte
+ * order).
  *   trcraw [--fixed24] FRAMES.bin OUT.pcm
- * With --fixed24 every frame occupies 24 bytes whatever its type, as in an HQ .VM1 file.
+ * With --fixed24 every frame occupies 24 bytes whatever its type, as in an HQ
+ * .VM1 file.
  * Same contract as tools/oracle.sh, which does this with Panasonic's DLL.
  */
 #include <stdio.h>
@@ -23,7 +25,8 @@ int main(int argc, char **argv)
         argv++;
         argc--;
     }
-    if (argc != 3 || !(in = fopen(argv[1], "rb")) || !(out = fopen(argv[2], "wb"))) {
+    if (argc != 3 || !(in = fopen(argv[1], "rb")) ||
+        !(out = fopen(argv[2], "wb"))) {
         fprintf(stderr, "usage: trcraw [--fixed24] FRAMES.bin OUT.pcm\n");
         return 1;
     }

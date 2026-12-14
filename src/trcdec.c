@@ -2,7 +2,8 @@
 /*
  * trcdec: decode Panasonic SD Voice recordings (.VM1, TRC codec) to WAV.
  *
- * Exit status: 0 decoded, 1 usage or I/O error, 2 the input is not something this program decodes.
+ * Exit status: 0 decoded, 1 usage or I/O error, 2 the input is not something
+ * this program decodes.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -27,7 +28,8 @@ static int write_wav_header(FILE *f, int sample_rate, uint32_t data_bytes)
     uint8_t h[44];
 
     memcpy(h, "RIFF....WAVEfmt ", 16);
-    put_le(h + 4, data_bytes > 0xffffffff - 36 ? 0xffffffff : data_bytes + 36, 4);
+    put_le(h + 4, data_bytes > 0xffffffff - 36 ? 0xffffffff : data_bytes + 36,
+           4);
     put_le(h + 16, 16, 4);
     put_le(h + 20, 1, 2);                   /* PCM */
     put_le(h + 22, 1, 2);                   /* mono */
@@ -54,8 +56,10 @@ static int usage(void)
     fprintf(stderr,
             "usage: trcdec IN.vm1 OUT.wav\n"
             "       trcdec --raw -r RATE FRAMES OUT.wav\n"
-            "Decodes a Panasonic SD Voice recording (TRC codec) to WAV. '-' is standard input or output.\n"
-            "--raw takes TRC frames without a container, at the given sample rate.\n");
+            "Decodes a Panasonic SD Voice recording (TRC codec) to WAV. "
+            "'-' is standard input or output.\n"
+            "--raw takes TRC frames without a container, at the given sample "
+            "rate.\n");
     return 1;
 }
 
@@ -95,27 +99,37 @@ int main(int argc, char **argv)
         n = read_full(in, block, VM1_HEADER_SIZE);
         switch (vm1_parse_header(block, &h)) {
         case VM1_NOT_VM1:
-            fprintf(stderr, "trcdec: %s: not a Panasonic SD Voice (.VM1) file\n", in_name);
+            fprintf(stderr,
+                    "trcdec: %s: not a Panasonic SD Voice (.VM1) file\n",
+                    in_name);
             return 2;
         case VM1_OTHER_CODEC:
-            fprintf(stderr, "trcdec: %s: codec \"%s\" is not supported, only TRC%s\n", in_name, h.codec,
-                    strcmp(h.codec, "ADPCM2") ? "" : " (for ADPCM2 see github.com/vvant/vm1-decoder)");
+            fprintf(stderr,
+                    "trcdec: %s: codec \"%s\" is not supported, only TRC%s\n",
+                    in_name, h.codec,
+                    strcmp(h.codec, "ADPCM2") ? "" :
+                    " (for ADPCM2 see github.com/vvant/vm1-decoder)");
             return 2;
         case VM1_UNKNOWN_MODE:
-            fprintf(stderr, "trcdec: %s: unknown recording mode %02x %02x %02x %02x, only 01 00 02 00 (HQ) is supported\n",
+            fprintf(stderr,
+                    "trcdec: %s: unknown recording mode %02x %02x %02x %02x, "
+                    "only 01 00 02 00 (HQ) is supported\n",
                     in_name, h.mode[0], h.mode[1], h.mode[2], h.mode[3]);
             return 2;
         }
         if (n < VM1_HEADER_SIZE)
-            fprintf(stderr, "trcdec: %s: file ends inside the header\n", in_name);
+            fprintf(stderr, "trcdec: %s: file ends inside the header\n",
+                    in_name);
         rate = h.sample_rate;
     }
 
     if (!to_stdout && in != stdin) {
         struct stat si, so;
 
-        if (!fstat(fileno(in), &si) && !stat(out_name, &so) && si.st_dev == so.st_dev && si.st_ino == so.st_ino) {
-            fprintf(stderr, "trcdec: %s: input and output are the same file\n", out_name);
+        if (!fstat(fileno(in), &si) && !stat(out_name, &so) &&
+            si.st_dev == so.st_dev && si.st_ino == so.st_ino) {
+            fprintf(stderr, "trcdec: %s: input and output are the same file\n",
+                    out_name);
             return 1;
         }
     }
@@ -165,8 +179,10 @@ int main(int argc, char **argv)
         failed = 1;
     }
 
-    if (!failed && !to_stdout && frames <= 0xffffffff / (2 * TRC_FRAME_SAMPLES) &&
-        (fseek(out, 0, SEEK_SET) || !write_wav_header(out, rate, frames * 2 * TRC_FRAME_SAMPLES)))
+    if (!failed && !to_stdout &&
+        frames <= 0xffffffff / (2 * TRC_FRAME_SAMPLES) &&
+        (fseek(out, 0, SEEK_SET) ||
+         !write_wav_header(out, rate, frames * 2 * TRC_FRAME_SAMPLES)))
         failed = 1;
     if (fclose(out) || failed) {
         fprintf(stderr, "trcdec: %s: write error\n", out_name);
@@ -174,10 +190,12 @@ int main(int argc, char **argv)
     }
 
     if (incomplete)
-        fprintf(stderr, "trcdec: %s: %lu bytes of an incomplete frame at the end were ignored\n",
-                in_name, (unsigned long)incomplete);
+        fprintf(stderr,
+                "trcdec: %s: %lu bytes of an incomplete frame at the end were "
+                "ignored\n", in_name, (unsigned long)incomplete);
     if (limited)
-        fprintf(stderr, "trcdec: %s: %llu of %llu frames had out-of-range fields; the audio there may be wrong\n",
-                in_name, limited, frames);
+        fprintf(stderr,
+                "trcdec: %s: %llu of %llu frames had out-of-range fields; the "
+                "audio there may be wrong\n", in_name, limited, frames);
     return 0;
 }

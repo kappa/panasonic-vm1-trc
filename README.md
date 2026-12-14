@@ -36,18 +36,23 @@ a short one would let the missing cases be added.
 
 ## Public recordings
 
-Eight are known, all in HQ mode:
+Thirteen recordings by Panasonic recorders are known to be public, all in HQ mode. `trcdec` decodes every one
+of them bit-identically to the original decoder.
 
 - `samples.ffmpeg.org/A-codecs/pvc/`: `comm-ram-23.pvc`, `Dictation_sample.pvc`;
 - Panasonic's support site: `Dictation_Sample_Pro.exe` (see `tools/fetch-samples.sh`);
 - the Voice Editing Ver. 1 installer (`VE1.iso` in the Internet Archive item `PanasonicVoiceEditing2`):
   `Japanese_`, `English_` and `Chinese_Dictation_Sample.pvc` inside the InstallShield cabinet
-  `Voice_Editing/data1.cab` (unpack with `unshield`). All three decode bit-identically to the original;
-- `tests/vectors/speech.vm1` here: synthetic speech (espeak-ng) encoded with the original encoder, made for
-  this project and under its licence.
+  `Voice_Editing/data1.cab` (unpack with `unshield`);
+- `SD_VC027.rar` (md5 `52f8096f95265148de7c46c36a2a39c3`), attached to a thread on the Polish forum
+  elektroda.pl (`files.elektroda.pl/785725,sd_vc027.html`): seven recordings of 7 to 47 minutes by a forum
+  member, 3.5 hours in total.
 
-The same installer holds the codec library as `trcL.dll` and `trcR.dll`: identical files, one per channel
-of a stereo recording.
+`tests/vectors/speech.vm1` is not a recording: it is synthetic speech (espeak-ng) encoded with the original
+encoder, made for this project and under its licence.
+
+The Voice Editing installer also holds the codec library as `trcL.dll` and `trcR.dll`: files identical to the
+`trc.dll` of Voice Studio, one per channel of a stereo recording.
 
 ## Tests
 
@@ -59,6 +64,24 @@ were made with Panasonic's `trc.dll`, which is not part of this repository; `har
 repeat that if you have the DLL. `tests/vectors/enc-*.bin` are the same synthetic speech at the three rates with
 silence detection on (`tools/make-speech-vectors.sh`); the other vectors are generated field by field. The sanitizer part of the tests is built with clang (`make test SAN_CC=gcc` to
 change that).
+
+## Where the facts come from
+
+- The container: from the files themselves, and Panasonic's FAQ for the directory layout.
+- The codec: from Panasonic's decoder library `trc.dll` (Voice Studio 2 for the RR-US360; also on the Voice
+  Editing Ver. 1 disc). It was disassembled to write `docs/format.md` and run, in a sandbox, as the reference
+  for every test. It is not redistributed here.
+- Which recorder uses which codec: MultimediaWiki, "Panasonic SD Voice". That wiki lists the "Triple Rate
+  Coder" among its undiscovered codecs; `docs/format.md` is the description it lacks.
+- What the name stands for and the 8 kHz rates: strings and code in `Voice Studio.exe`.
+
+What is still not known is listed at the end of `docs/format.md`.
+
+## Credits
+
+Claude, by Anthropic, did the reverse engineering and wrote the decoder in 2026, directed and checked by
+Alex Kapranoff, whose recordings of 2004-2005 were the reason. Thanks to the people who kept Panasonic's
+discs on the Internet Archive and the samples in the MPlayer and FFmpeg archives.
 
 ## Licence
 

@@ -67,6 +67,20 @@ check "robust: all 1500 frames are decoded" [ "$(stat -c %s build/oor.pcm)" = $(
 rc=0; san tests/vectors/lsp-low.bin build/lsp-low.pcm 2>build/lsp-low.err || rc=$?
 check "robust: LSP below zero decodes without a sanitizer finding" [ $rc = 0 ]
 check "robust: LSP below zero is reported" grep -q "out-of-range" build/lsp-low.err
+python3 - > build/damaged.bin <<'PY'
+import random, sys
+r = random.Random(11)
+for name in ("enc-low", "enc-mid", "enc-high"):
+    good = open("tests/vectors/%s.bin" % name, "rb").read()
+    for rate in (0.001, 0.01, 0.1):
+        for _ in range(10):
+            d = bytearray(good)
+            for _ in range(int(len(d) * rate)):
+                d[r.randrange(len(d))] ^= 1 << r.randrange(8)
+            sys.stdout.buffer.write(d)
+PY
+rc=0; san build/damaged.bin build/damaged.pcm 2>/dev/null || rc=$?
+check "robust: real streams with flipped bits decode without a sanitizer finding" [ $rc = 0 ]
 python3 -c "import random,sys; sys.stdout.buffer.write(random.Random(7).randbytes(8 << 20))" > build/noise.bin
 check "robust: 8 MB of random bytes" san build/noise.bin build/noise.pcm
 check "robust: 8 MB of random bytes in 24-byte slots" san --fixed24 build/noise.bin build/noise24.pcm
