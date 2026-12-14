@@ -45,6 +45,17 @@ for v in t2 t0 t1 t3mix mix fixed24 oor-defined; do
   check "synthetic: $v is bit-identical to the reference" [ "$(md5sum < build/$v.pcm | cut -d' ' -f1)" = "$want" ]
 done
 
+# --- encoded: synthetic speech through the original encoder (tools/make-speech-vectors.sh) ---
+for v in enc-low enc-mid enc-high; do
+  build/trcraw tests/vectors/$v.bin build/$v.pcm 2>/dev/null || true
+  want=$(grep " $v\$" tests/expected.md5 | cut -d' ' -f1)
+  check "encoded: $v is bit-identical to the reference" [ -n "$want" -a "$(md5sum < build/$v.pcm | cut -d' ' -f1)" = "$want" ]
+done
+check "encoded: speech.vm1 is recognised" [ "$(file -b -m magic/panasonic-sd-voice tests/vectors/speech.vm1)" = "Panasonic SD Voice recording, TRC codec" ]
+build/trcdec tests/vectors/speech.vm1 build/speech.wav 2>/dev/null || true
+want=$(grep " speech\$" tests/expected.md5 | cut -d' ' -f1)
+check "encoded: speech.vm1 decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/speech.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
+
 # --- robustness: fields the original decoder cannot handle, and plain noise, under the sanitizers ---
 san() { timeout 120 build/trcraw-san "$@"; }
 rc=0; san tests/vectors/oor.bin build/oor-san.pcm 2>build/oor.err || rc=$?

@@ -61,11 +61,14 @@ update-expected)
       oracle_pcm $s
       echo "$(md5sum < "$B/$s.pcm" | cut -d' ' -f1)  $s"
     done
-    for v in t2 t0 t1 t3mix mix fixed24 oor-defined; do
+    for v in t2 t0 t1 t3mix mix fixed24 oor-defined enc-low enc-mid enc-high; do
       m=; [ $v = fixed24 ] && m=--fixed24
       tools/oracle.sh $m tests/vectors/$v.bin "$B/$v.pcm"
       echo "$(md5sum < "$B/$v.pcm" | cut -d' ' -f1)  $v"
     done
+    python3 tools/vm1-to-frames.py tests/vectors/speech.vm1 "$B/speech.bin"
+    tools/oracle.sh --fixed24 "$B/speech.bin" "$B/speech.pcm"
+    echo "$(md5sum < "$B/speech.pcm" | cut -d' ' -f1)  speech"
   } > tests/expected.md5
   cat tests/expected.md5
   ;;

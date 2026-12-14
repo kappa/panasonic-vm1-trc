@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Reference decode with Panasonic's trc.dll:  oracle.sh [--fixed24] FRAMES.bin OUT.pcm
 # FRAMES.bin is a bare frame stream; OUT.pcm gets 320 bytes of s16le per frame.
+# Reference encode:  oracle.sh --encode RATE VAD IN.pcm FRAMES.bin   (RATE 0..2, VAD 0/1, s16le mono in)
 # Needs TRC_DLL=/path/to/trc.dll (md5 a77bf340026ea6b919a4c8ff7ad0d937), wine, bwrap, clang, ld.
 # The DLL is old untrusted code: it runs in a sandbox with no network and no view of /home or /mnt.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 mode=
 [ "${1:-}" = --fixed24 ] && { mode=fixed24; shift; }
-[ $# = 2 ] || { echo "usage: oracle.sh [--fixed24] FRAMES.bin OUT.pcm" >&2; exit 1; }
+[ "${1:-}" = --encode ] && [ $# = 5 ] && { mode="enc$2$3"; shift 3; }
+[ $# = 2 ] || { echo "usage: oracle.sh [--fixed24] FRAMES.bin OUT.pcm | --encode RATE VAD IN.pcm FRAMES.bin" >&2; exit 1; }
 [ -n "${TRC_DLL:-}" ] && [ -f "$TRC_DLL" ] || { echo "oracle: set TRC_DLL to the path of trc.dll" >&2; exit 1; }
 [ "$(md5sum < "$TRC_DLL" | cut -d' ' -f1)" = a77bf340026ea6b919a4c8ff7ad0d937 ] || { echo "oracle: unexpected trc.dll (md5)" >&2; exit 1; }
 

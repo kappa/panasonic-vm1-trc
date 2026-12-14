@@ -96,8 +96,9 @@ codebooks have 7-bit indices, and none of the codebooks coincide. This section u
 structure is the same.
 
 Everything below was verified by comparing a decoder written from this description (`src/trc.c`) with Panasonic's
-`trc.dll`, sample for sample: on the public recordings and on synthetic streams covering every frame type (see
-`tests/`). `src/trc.c` is the exact statement of the arithmetic; this text explains it.
+`trc.dll`, sample for sample: on the public recordings, on speech encoded at each of the three rates by the
+encoder in the same DLL (with and without silence detection), and on generated streams covering every frame
+type and field value (see `tests/`). `src/trc.c` is the exact statement of the arithmetic; this text explains it.
 
 ### 5.1 Frames
 
@@ -271,4 +272,7 @@ The codec's constants are in `src/trc_tables.c`, produced from the DLL by `tools
 
 - Files in the two lower rates (modes 1 and 3 above), and stereo files of other recorder models: none were
   available. The block layout given for them comes from code reading only.
-- The encoder. The DLL contains one (`vEncode`); it was looked at only for its arguments.
+- Stereo: Voice Editing installs the same library twice (`trcL.dll`, `trcR.dll`), so a stereo recording is two
+  independent mono streams; how they are interleaved in the file is not known.
+- The encoder. The DLL contains one (`vEncode(pcm, frame, rate, silence_detection)`, 160 samples in, one frame
+  out); it was run to make test streams, not analysed.
