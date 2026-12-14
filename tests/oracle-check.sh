@@ -28,11 +28,29 @@ case "${1:-}" in
   oracle_pcm dictation-jp-pro
   cmp -s "$B/first.pcm" "$B/dictation-jp-pro.pcm" && ok "oracle: deterministic" || bad "oracle: two runs differ"
   ;;
+diff) # diff [--fixed24] FRAMES.bin: first frame and sample where build/trcraw and the DLL disagree
+  shift
+  m=; [ "$1" = --fixed24 ] && { m=--fixed24; shift; }
+  tools/oracle.sh $m "$1" "$B/diff.ref"
+  build/trcraw $m "$1" "$B/diff.out" 2>/dev/null
+  if n=$(cmp "$B/diff.ref" "$B/diff.out" | sed 's/.*byte \([0-9]*\).*/\1/') && [ -z "$n" ]; then
+    ok "diff: identical ($(( $(stat -c %s "$B/diff.ref") / 320 )) frames)"
+  else
+    bad "diff: first difference in frame $(( (n - 1) / 320 )), sample $(( (n - 1) % 320 / 2 ))"
+  fi
+  ;;
 update-expected)
-  for s in dictation-en dictation-jp-pro comm-ram-23; do
-    oracle_pcm $s
-    echo "$(md5sum < "$B/$s.pcm" | cut -d' ' -f1)  $s"
-  done > tests/expected.md5
+  {
+    for s in dictation-en dictation-jp-pro comm-ram-23; do
+      oracle_pcm $s
+      echo "$(md5sum < "$B/$s.pcm" | cut -d' ' -f1)  $s"
+    done
+    for v in t2 t0 t1 t3mix mix fixed24 oor-defined; do
+      m=; [ $v = fixed24 ] && m=--fixed24
+      tools/oracle.sh $m tests/vectors/$v.bin "$B/$v.pcm"
+      echo "$(md5sum < "$B/$v.pcm" | cut -d' ' -f1)  $v"
+    done
+  } > tests/expected.md5
   cat tests/expected.md5
   ;;
 esac

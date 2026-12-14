@@ -1,4 +1,25 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-.PHONY: test
-test:
+CC      ?= cc
+CFLAGS  ?= -O2
+# compiler for the sanitizer build used by the tests; needs the ASan and UBSan runtimes
+SAN_CC  ?= clang
+CFLAGS  += -std=c99 -Wall -Wextra -pedantic
+
+CODEC = src/trc.c src/trc_tables.c
+
+.PHONY: all test clean
+all: build/trcraw build/trcraw-san
+
+build/trcraw: tests/trcraw.c $(CODEC) src/trc.h src/trc_tables.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Isrc -o $@ tests/trcraw.c $(CODEC)
+
+build/trcraw-san: tests/trcraw.c $(CODEC) src/trc.h src/trc_tables.h
+	@mkdir -p build
+	$(SAN_CC) $(CFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o $@ tests/trcraw.c $(CODEC)
+
+test: all
 	@sh tests/run.sh
+
+clean:
+	rm -rf build/trcraw build/trcraw-san build/*.bin build/*.pcm build/*.err

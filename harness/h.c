@@ -16,7 +16,7 @@ char* W GetCommandLineA(void);
 void W ExitProcess(u32);
 static unsigned char in[64000000+64];
 static short pcm[160];
-static const int L[4]={11,18,24,4};
+static const int L[5]={11,18,24,4,2};
 void entry(void){
   u32 n=0,w,i=0; int fixed=0; char *c=GetCommandLineA();
   for(;*c;c++) if(c[0]=='f'&&c[1]=='i'&&c[2]=='x'&&c[3]=='e'&&c[4]=='d') fixed=1;
@@ -29,7 +29,8 @@ void entry(void){
   H o=CreateFileA("out.pcm",0x40000000,1,0,2,0,0); if(o==(H)-1) ExitProcess(5);
   init();
   while(i<n){
-    u32 len=fixed?24:L[in[i]>>6];
+    u32 t=in[i]>>6; if(t==3&&(in[i]&0x20)) t=4;
+    u32 len=fixed?24:L[t];
     if(i+len>n) break;
     dec(pcm,in+i); WriteFile(o,pcm,320,&w,0); i+=len;
   }
