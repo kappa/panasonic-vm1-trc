@@ -1,0 +1,6 @@
+notes/
+samples/
+build/
+*.o
+harness/h.exe
+.superpowers/
