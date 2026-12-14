@@ -8,7 +8,7 @@ CFLAGS  += -std=c99 -Wall -Wextra -pedantic
 CODEC = src/trc.c src/trc_tables.c
 
 .PHONY: all test clean
-all: build/trcdec build/trcraw build/trcraw-san
+all: build/trcdec build/trcdec-san build/trcraw build/trcraw-san
 
 build/trcdec: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_tables.h
 	@mkdir -p build
@@ -21,9 +21,12 @@ build/trcraw: tests/trcraw.c $(CODEC) src/trc.h src/trc_tables.h
 build/trcraw-san: tests/trcraw.c $(CODEC) src/trc.h src/trc_tables.h
 	@mkdir -p build
 	$(SAN_CC) $(CFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o $@ tests/trcraw.c $(CODEC)
+build/trcdec-san: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_tables.h
+	@mkdir -p build
+	$(SAN_CC) $(CFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o $@ src/trcdec.c src/vm1.c $(CODEC)
 
 test: all
 	@sh tests/run.sh
 
 clean:
-	rm -rf build/trcdec build/cli build/trcraw build/trcraw-san build/*.bin build/*.pcm build/*.err
+	rm -rf build/trcdec build/trcdec-san build/cli build/trcraw build/trcraw-san build/*.bin build/*.pcm build/*.err

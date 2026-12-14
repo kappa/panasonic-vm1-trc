@@ -78,9 +78,9 @@ def frame(r, t, bad=None):
         want = bad if bad in ("lag-high", "lag-low") else None
         while True:
             l0, c = r.randint(0, 127), r.randint(0, 10)
-            v = (pos[0] >> 8) * 209 + (pos[1] >> 8) * 11 + c
             if bad == "pos":
                 pos[r.randrange(2)] = r.randint(N_POS4, 5119)
+            v = (pos[0] >> 8) * 209 + (pos[1] >> 8) * 11 + c
             if v < 4096 and lag_class((l0 + 18, l0 + 18 - c + 5)) == want:
                 break
         b.put(l0, 7)

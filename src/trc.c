@@ -194,14 +194,22 @@ static int64_t mul32_16(int32_t x, int16_t y)
     return 2 * (int64_t)((x >> 16) * y) + (((x & 0xffff) * y) >> 15);
 }
 
-/* Convert LSP frequencies to the coefficients of the synthesis filter, in place. */
-static void lsp_to_lpc(int16_t *lpc)
+/*
+ * Convert LSP frequencies to the coefficients of the synthesis filter, in place.
+ * Returns 1 if a frequency was negative: the original then reads in front of its cosine table.
+ */
+static int lsp_to_lpc(int16_t *lpc)
 {
     int32_t f1[6], f2[6];
+    int limited = 0;
     int i, j;
 
     /* minus cosine of each frequency, Q15, by table lookup and interpolation */
     for (j = 0; j < 10; j++) {
+        if (lpc[j] < 0) {
+            lpc[j]  = 0;
+            limited = 1;
+        }
         int idx  = lpc[j] >> 8;
         int frac = ((lpc[j] & 0xff) << 7) + 0x40;
         int64_t r = 2 * (int64_t)frac * (trc_cos[idx] - trc_cos[idx + 1]) - (int64_t)trc_cos[idx] * 65536;
@@ -232,6 +240,7 @@ static void lsp_to_lpc(int16_t *lpc)
         lpc[i]     = sat32((((d - s) * 16) + 0x8000) & ~(int64_t)0xffff) >> 16;
         lpc[9 - i] = sat32((((-d - s) * 16) + 0x8000) & ~(int64_t)0xffff) >> 16;
     }
+    return limited;
 }
 
 /* ---- excitation ---- */
@@ -581,7 +590,7 @@ static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type, int nsub
         en[0] = sat32(shift64(ec, shift)) >> 16;
         en[1] = sat32(shift64(ep, shift)) >> 16;
         en[2] = sat32(shift64(cc, shift)) >> 16;
-        if (en[0] * en[1] >= 2 * en[2] * en[2])
+        if ((int64_t)en[0] * en[1] >= 2 * (int64_t)en[2] * en[2])
             continue;
 
         w = trc_ppf_weight[type];
@@ -690,7 +699,7 @@ int trc_decode_frame(TRCContext *c, const uint8_t *frame, int16_t pcm[TRC_FRAME_
     memcpy(out, c->pf_mem, sizeof(c->pf_mem));
     for (i = 0; i < nsub; i++) {
         interpolate_lsp(lsp, c->prev_lsp, nsub, i, lpc);
-        lsp_to_lpc(lpc);
+        limited |= lsp_to_lpc(lpc);
         synthesis_filter(exc + i * len, lpc, len);
         postfilter(out + 10 + i * len, exc + i * len, lpc, &c->pf_gain, type > 2 ? 2 : type, len);
     }

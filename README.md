@@ -5,7 +5,7 @@ proprietary codec called TRC ("Triple Rate CODER", by DSP Group). The only way t
 Windows software of that time. This project makes the format readable everywhere:
 
 - `trcdec`: an independent decoder, C99, no dependencies. Its output is bit-identical to that of Panasonic's
-  decoder;
+  decoder (except for damaged frames on which the original reads outside its own tables);
 - `docs/format.md`: a description of the files and of the codec;
 - `magic/panasonic-sd-voice`: signatures for the `file` command.
 

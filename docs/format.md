@@ -175,7 +175,8 @@ Derived values (div and mod on non-negative integers):
 | pos3 | 0–1139 | Fewer than three pulses; well defined. |
 | X, C | any | Give out-of-range `pos`, `pos3` or lag as above. |
 | silence gain index | 0–25 | The original reads past its gain table; this decoder uses 25 and reports the frame. |
-| LSP indices, G, A, S, grid | all values | |
+| LSP indices | all values | Rare sequences of frames drive the lowest frequency below zero (step 1 of 5.5); the original then reads in front of its cosine table. This decoder uses 0 and reports the frame. |
+| G, A, S, grid | all values | |
 
 "Well defined" means the original produces a deterministic result from the frame and its state alone, and
 this decoder produces the same (tested). The encoder was never seen to produce a value outside the valid column.
@@ -203,7 +204,8 @@ the original for some time even if all later frames are intact.
    `lsp[i] = cb[i] + mean[i] + round(pred[i]·(prev[i] − mean[i]) / 2^15)`. Frequencies are Q15 fractions of half
    the sample rate (0x8000 = π). They are then forced apart: up to four passes that clip `lsp[0] ≥ 0x180`,
    `lsp[9] ≤ 0x7a80` and move every neighbouring pair that is closer than 0x140 apart symmetrically; a pass that
-   leaves all distances ≥ 0x120 ends the procedure. If four passes do not achieve that, the previous frame's vector
+   leaves all distances ≥ 0x120 ends the procedure. (Moving a pair apart can push `lsp[0]` below 0x180 again, even
+   below zero; that is not checked.) If four passes do not achieve that, the previous frame's vector
    is used. Type 4: the previous frame's vector is used.
 2. **Excitation**, speech frames. The buffer is the 144 samples of history followed by the 160 new ones.
    For each subframe (`len` = 80 or 40), in order:
@@ -227,8 +229,8 @@ the original for some time even if all later frames are intact.
    The last 144 samples of the buffer become the history for the next frame.
 3. **Pitch postfilter**, speech frames. It works on four blocks of 40 samples whatever the frame type (type 0 uses
    each lag for two blocks). For each block it searches the lags `lag − 2 … lag + 2` (139–143 if `lag + 2` exceeds
-   143) for the largest positive correlation with the excitation that far back and, where the frame still holds
-   40 samples that far ahead, that far forward. A three-tap least-squares predictor is computed for each
+   143) for the largest positive correlation with the excitation that far back and, if `40·i + hi + 40 < 160` for block i and the largest
+   candidate lag `hi`, that far forward. A three-tap least-squares predictor is computed for each
    candidate and the direction with the larger prediction gain wins. If the predicted signal p and the block s
    satisfy `E(s)·E(p) < 2·(s·p)²`, the block is replaced by `g·(s + w·p)` with w = 0.75, 0.4, 0.125 for types 0, 1,
    2 and g restoring the energy of s. The modified excitation feeds the synthesis filter; the history keeps the
@@ -256,7 +258,7 @@ The codec's constants are in `src/trc_tables.c`, produced from the DLL by `tools
 
 | Table | Size | Content |
 |---|---|---|
-| `trc_cos` | 129 | cos(π·k/128), Q15 |
+| `trc_cos` | 129 | cos(π·k/128), Q14 |
 | `trc_lsp_mean`, `trc_lsp_pred` | 10, 10 | mean LSP vector; predictor coefficients (about 0.6), Q15 |
 | `trc_lsp_cb0`, `cb1`, `cb2` | 128×3, 128×3, 128×4 | LSP codebooks |
 | `trc_acb_gain` | 32×3 | adaptive codebook tap vectors, Q14 |

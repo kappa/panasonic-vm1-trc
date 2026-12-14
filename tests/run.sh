@@ -53,9 +53,12 @@ check "robust: limited frames are reported" grep -q "out-of-range" build/oor.err
 build/trcraw tests/vectors/oor.bin build/oor.pcm 2>/dev/null
 check "robust: result does not depend on the build" cmp -s build/oor.pcm build/oor-san.pcm
 check "robust: all 1500 frames are decoded" [ "$(stat -c %s build/oor.pcm)" = $((1500 * 320)) ]
-python3 -c "import random,sys; sys.stdout.buffer.write(random.Random(7).randbytes(1 << 20))" > build/noise.bin
-check "robust: 1 MB of random bytes" san build/noise.bin build/noise.pcm
-check "robust: 1 MB of random bytes in 24-byte slots" san --fixed24 build/noise.bin build/noise24.pcm
+rc=0; san tests/vectors/lsp-low.bin build/lsp-low.pcm 2>build/lsp-low.err || rc=$?
+check "robust: LSP below zero decodes without a sanitizer finding" [ $rc = 0 ]
+check "robust: LSP below zero is reported" grep -q "out-of-range" build/lsp-low.err
+python3 -c "import random,sys; sys.stdout.buffer.write(random.Random(7).randbytes(8 << 20))" > build/noise.bin
+check "robust: 8 MB of random bytes" san build/noise.bin build/noise.pcm
+check "robust: 8 MB of random bytes in 24-byte slots" san --fixed24 build/noise.bin build/noise24.pcm
 
 # --- cli: trcdec on VM1 files ---
 cli() {
@@ -65,7 +68,7 @@ en=$S/dictation-en.vm1
 want=$(grep ' dictation-en$' tests/expected.md5 | cut -d' ' -f1)
 u32() { od -An -tu4 -j$2 -N4 "$1" | tr -d ' '; }
 data_md5() { tail -c +45 "$1" | md5sum | cut -d' ' -f1; }
-run() { rc=0; "$@" 2>$T/err || rc=$?; }   # sets rc, stderr in $T/err
+run() { rc=0; (ulimit -f 4000000; timeout 60 "$@") 2>$T/err || rc=$?; }   # sets rc, stderr in $T/err
 
 run $D $en $T/en.wav
 check "cli: decodes a recording" [ $rc = 0 ]
@@ -99,6 +102,15 @@ for f in $S/dictation-jp-mo.vm1 docs/format.md; do
   check "cli: $(basename $f) is not accepted" [ $rc = 2 -a ! -e $T/no.wav ]
   check "cli: $(basename $f): reason" grep -q "not a Panasonic SD Voice" $T/err
 done
+cp $en $T/same.vm1
+run $D $T/same.vm1 $T/same.vm1
+check "cli: input as output is refused, file untouched" [ $rc = 1 ] && check "cli: input intact" cmp -s $en $T/same.vm1
+ln -f $T/same.vm1 $T/link.vm1
+run $D $T/same.vm1 $T/link.vm1
+check "cli: a hard link to the input is refused too" [ $rc = 1 ] && check "cli: input intact after link" cmp -s $en $T/same.vm1
+check "cli: sanitizer build decodes a recording" build/trcdec-san $en $T/san.wav
+check "cli: sanitizer build, same audio" [ "$(data_md5 $T/san.wav)" = "$want" ]
+check "cli: sanitizer build on cut and limited input" sh -c "build/trcdec-san $T/cut.vm1 $T/s1.wav && build/trcdec-san --raw -r 8000 tests/vectors/oor.bin $T/s2.wav"
 run $D $en $T/nodir/x.wav
 check "cli: unwritable output: exit 1" [ $rc = 1 ]
 run $D $T/missing.vm1 $T/x.wav

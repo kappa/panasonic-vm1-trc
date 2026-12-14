@@ -4,9 +4,11 @@
  *
  * Exit status: 0 decoded, 1 usage or I/O error, 2 the input is not something this program decodes.
  */
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "trc.h"
 #include "vm1.h"
@@ -109,6 +111,14 @@ int main(int argc, char **argv)
         rate = h.sample_rate;
     }
 
+    if (!to_stdout && in != stdin) {
+        struct stat si, so;
+
+        if (!fstat(fileno(in), &si) && !stat(out_name, &so) && si.st_dev == so.st_dev && si.st_ino == so.st_ino) {
+            fprintf(stderr, "trcdec: %s: input and output are the same file\n", out_name);
+            return 1;
+        }
+    }
     out = to_stdout ? stdout : fopen(out_name, "wb");
     if (!out) {
         perror(out_name);
