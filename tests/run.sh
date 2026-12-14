@@ -167,6 +167,8 @@ check "cli: no arguments: exit 1 and usage" [ $rc = 1 ] && check "cli: usage tex
 run $D --raw -r 8000 tests/vectors/mix.bin $T/raw.wav
 check "cli: --raw decodes a bare frame stream" [ "$rc $(data_md5 $T/raw.wav)" = "0 $(grep ' mix$' tests/expected.md5 | cut -d' ' -f1)" ]
 check "cli: --raw -r sets the sample rate" [ "$(u32 $T/raw.wav 24)" = 8000 ]
+rc=0; build/trcdec --raw -r 8000x tests/vectors/t0.bin $T/x.wav 2>/dev/null || rc=$?
+check "cli: --raw -r with a malformed rate: usage" [ $rc = 1 ]
 run $D --raw -r 8000 tests/vectors/oor.bin $T/oor.wav
 check "cli: limited frames: exit 0 and one warning" [ "$rc $(grep -c 'out-of-range' $T/err)" = "0 1" ]
 

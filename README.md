@@ -68,6 +68,9 @@ repeat that if you have the DLL. `tests/vectors/enc-*.bin` are the same syntheti
 silence detection on (`tools/make-speech-vectors.sh`); the other vectors are generated field by field. The sanitizer part of the tests is built with clang (`make test SAN_CC=gcc` to
 change that).
 
+    make lint        # cppcheck and clang-tidy; the checks left out are explained in .clang-tidy
+    make memcheck    # the decoder under Valgrind: all vectors, damaged and random input, the command line
+
 ## Where the facts come from
 
 - The container: from the files themselves, and Panasonic's FAQ for the directory layout.

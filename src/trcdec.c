@@ -44,10 +44,10 @@ static int write_wav_header(FILE *f, int sample_rate, uint32_t data_bytes)
 
 static size_t read_full(FILE *f, uint8_t *buf, size_t size)
 {
-    size_t n = 0, r;
+    size_t n = 0;
 
-    while (n < size && (r = fread(buf + n, 1, size - n, f)) > 0)
-        n += r;
+    while (n < size && !ferror(f) && !feof(f))
+        n += fread(buf + n, 1, size - n, f);
     return n;
 }
 
@@ -134,8 +134,10 @@ static int info(const char *name)
         return 0;
     }
     data = n > VM1_HEADER_SIZE ? n - VM1_HEADER_SIZE : 0;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+    do {
+        n     = read_full(f, buf, sizeof(buf));
         data += n;
+    } while (n);
     fclose(f);
     n = data % VM1_BLOCK_SIZE;
     if (n > VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE)
@@ -146,45 +148,16 @@ static int info(const char *name)
     return 0;
 }
 
-int main(int argc, char **argv)
+/** Decode the open input to a WAV file. Returns the exit status. */
+static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
+                  int rate)
 {
-    const char *in_name, *out_name;
-    FILE *in, *out;
+    FILE *out;
     TRCContext ctx;
     uint8_t block[VM1_BLOCK_SIZE];
-    int raw = 0, rate = 0, to_stdout, failed = 0;
+    int to_stdout = !strcmp(out_name, "-"), failed = 0;
     unsigned long long frames = 0, limited = 0;
     size_t n, incomplete = 0;
-
-    if (argc >= 3 && !strcmp(argv[1], "--info")) {
-        int i, ret = 0;
-
-        for (i = 2; i < argc; i++) {
-            int r = info(argv[i]);
-
-            if (r > ret)
-                ret = r;
-        }
-        return ret;
-    }
-    if (argc == 6 && !strcmp(argv[1], "--raw") && !strcmp(argv[2], "-r")) {
-        raw  = 1;
-        rate = atoi(argv[3]);
-        if (rate < 1 || rate > 192000)
-            return usage();
-        argv += 3;
-    } else if (argc != 3) {
-        return usage();
-    }
-    in_name   = argv[1];
-    out_name  = argv[2];
-    to_stdout = !strcmp(out_name, "-");
-
-    in = strcmp(in_name, "-") ? fopen(in_name, "rb") : stdin;
-    if (!in) {
-        perror(in_name);
-        return 1;
-    }
 
     if (!raw) {
         VM1Header h;
@@ -210,6 +183,8 @@ int main(int argc, char **argv)
                     "only 01 00 02 00 (HQ) is supported\n",
                     in_name, h.mode[0], h.mode[1], h.mode[2], h.mode[3]);
             return 2;
+        default:
+            break;
         }
         if (n < VM1_HEADER_SIZE)
             fprintf(stderr, "trcdec: %s: file ends inside the header\n",
@@ -270,7 +245,9 @@ int main(int argc, char **argv)
     }
     if (ferror(in)) {
         perror(in_name);
-        failed = 1;
+        if (!to_stdout)
+            fclose(out);
+        return 1;
     }
 
     if (!failed && !to_stdout &&
@@ -292,4 +269,48 @@ int main(int argc, char **argv)
                 "trcdec: %s: %llu of %llu frames had out-of-range fields; the "
                 "audio there may be wrong\n", in_name, limited, frames);
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const char *in_name;
+    FILE *in;
+    int raw = 0, rate = 0, from_stdin, ret;
+
+    if (argc >= 3 && !strcmp(argv[1], "--info")) {
+        int i;
+
+        ret = 0;
+        for (i = 2; i < argc; i++) {
+            int r = info(argv[i]);
+
+            if (r > ret)
+                ret = r;
+        }
+        return ret;
+    }
+    if (argc == 6 && !strcmp(argv[1], "--raw") && !strcmp(argv[2], "-r")) {
+        raw  = 1;
+        char *end;
+        long r = strtol(argv[3], &end, 10);
+
+        if (*end || end == argv[3] || r < 1 || r > 192000)
+            return usage();
+        rate = (int)r;
+        argv += 3;
+    } else if (argc != 3) {
+        return usage();
+    }
+    in_name = argv[1];
+
+    from_stdin = !strcmp(in_name, "-");
+    in         = from_stdin ? stdin : fopen(in_name, "rb");
+    if (!in) {
+        perror(in_name);
+        return 1;
+    }
+    ret = decode(in, in_name, argv[2], raw, rate);
+    if (!from_stdin)
+        fclose(in);
+    return ret;
 }

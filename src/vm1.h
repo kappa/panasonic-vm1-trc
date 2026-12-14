@@ -34,7 +34,7 @@ typedef struct {
     uint32_t duration_ms;
     uint32_t data_size;    /**< size of the audio data in bytes */
     uint8_t  date[7];      /**< recording time, BCD: yyyy mm dd hh mm ss */
-    char     title[128];   /**< as stored (ASCII or Shift-JIS), NUL-terminated */
+    char     title[128];   /**< as stored (ASCII or Shift-JIS) */
 } VM1Track;
 
 /** Reads one record of a track index. Returns 0, or -1 if it is not one. */

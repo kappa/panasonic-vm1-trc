@@ -25,9 +25,19 @@ int main(int argc, char **argv)
         argv++;
         argc--;
     }
-    if (argc != 3 || !(in = fopen(argv[1], "rb")) ||
-        !(out = fopen(argv[2], "wb"))) {
+    if (argc != 3) {
         fprintf(stderr, "usage: trcraw [--fixed24] FRAMES.bin OUT.pcm\n");
+        return 1;
+    }
+    in = fopen(argv[1], "rb");
+    if (!in) {
+        perror(argv[1]);
+        return 1;
+    }
+    out = fopen(argv[2], "wb");
+    if (!out) {
+        perror(argv[2]);
+        fclose(in);
         return 1;
     }
     trc_init(&ctx);
@@ -36,8 +46,10 @@ int main(int argc, char **argv)
         if (fread(frame + 1, 1, size - 1, in) != size - 1)
             break;
         limited += trc_decode_frame(&ctx, frame, pcm);
-        fwrite(pcm, sizeof(pcm), 1, out);
+        if (fwrite(pcm, sizeof(pcm), 1, out) != 1)
+            break;
     }
+    fclose(in);
     if (limited)
         fprintf(stderr, "trcraw: %d frames had out-of-range fields\n", limited);
     return fclose(out) ? 1 : 0;

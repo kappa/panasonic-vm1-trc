@@ -296,7 +296,7 @@ static void place_pulses(int16_t *cb, int len, int first, int step, int npulses,
         if (index < 0) {
             index += row[k];
             row   += 20;
-            cb[n]  = signs & sign_bit ? -amp : amp;
+            cb[n]  = (signs & sign_bit) ? -amp : amp;
             signs <<= 1;
             npulses--;
         }
@@ -576,18 +576,22 @@ static void pitch_postfilter(int16_t *buf, const TRCFrame *f, int type,
             hi = 143;
             lo = 139;
         }
-        for (l = lo; l <= hi; l++)
-            if ((c = dot40(cur, cur - l)) > best) {
+        for (l = lo; l <= hi; l++) {
+            c = dot40(cur, cur - l);
+            if (c > best) {
                 best = c;
                 back = -l;
             }
+        }
         best = 0;
         if (144 + 40 * i + hi + 40 < 304)
-            for (l = lo; l <= hi; l++)
-                if ((c = dot40(cur, cur + l)) > best) {
+            for (l = lo; l <= hi; l++) {
+                c = dot40(cur, cur + l);
+                if (c > best) {
                     best = c;
                     fwd  = l;
                 }
+            }
         if (back)
             pitch_taps(cur, back, tb, wb, &sb);
         if (fwd)

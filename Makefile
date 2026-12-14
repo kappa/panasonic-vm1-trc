@@ -7,7 +7,7 @@ CFLAGS  += -std=c99 -Wall -Wextra -pedantic
 
 CODEC = src/trc.c src/trc_tables.c
 
-.PHONY: all test clean
+.PHONY: all test lint memcheck clean
 all: build/trcdec build/trcdec-san build/trcraw build/trcraw-san
 
 build/trcdec: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_tables.h
@@ -27,6 +27,15 @@ build/trcdec-san: src/trcdec.c src/vm1.c src/vm1.h $(CODEC) src/trc.h src/trc_ta
 
 test: all
 	@sh tests/run.sh
+
+SRC = src/trc.c src/vm1.c src/trcdec.c tests/trcraw.c
+lint:
+	cppcheck --enable=all --inconclusive --check-level=exhaustive --std=c99 --error-exitcode=1 \
+	  --suppress=missingIncludeSystem --suppress=checkersReport --quiet -Isrc $(SRC)
+	clang-tidy --quiet $(SRC) -- -std=c99 -Isrc
+
+memcheck: build/trcdec build/trcraw
+	@sh tests/memcheck.sh
 
 clean:
 	rm -rf build/trcdec build/trcdec-san build/cli build/trcraw build/trcraw-san build/*.bin build/*.pcm build/*.err
