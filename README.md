@@ -7,8 +7,8 @@ Windows software of that time. This project is an independent, open decoder and 
 
 ## In a browser
 
-Open `docs/index.html`, drop `.VM1` files on it, play them or save them as WAV. The page is self-contained and
-works offline; the files never leave the computer.
+Open https://kappa.github.io/panasonic-vm1-trc/, drop `.VM1` files on it, play them or save them as WAV. The
+files never leave the computer. The page is one self-contained file, `docs/index.html`, and also works offline.
 
 ## On the command line
 
