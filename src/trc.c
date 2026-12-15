@@ -287,15 +287,15 @@ static int16_t sat16(int x)
 static void place_pulses(int16_t *cb, int len, int first, int step, int npulses,
                          int index, int signs, int amp)
 {
-    const int16_t *row = trc_comb[4 - npulses];
+    int row = 4 - npulses;
     int sign_bit = 1 << (npulses - 1);
     int n, k;
 
     for (n = first, k = 0; n < len && npulses; n += step, k++) {
-        index -= row[k];
+        index -= trc_comb[row][k];
         if (index < 0) {
-            index += row[k];
-            row   += 20;
+            index += trc_comb[row][k];
+            row++;
             cb[n]  = (signs & sign_bit) ? -amp : amp;
             signs <<= 1;
             npulses--;
