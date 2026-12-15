@@ -1,0 +1,60 @@
+# Notes for agents
+
+## After changing anything the web page is built from
+
+`docs/index.html` is a committed build product. It carries a source id (page footer and `<meta name="source">`):
+a hash of the files it was built from, listed by `tools/build-web.py --sources`. `make test` fails if the
+committed page is behind them.
+
+    make docs                          # rebuild and copy to docs/index.html
+    tools/build-web.py --source-id     # id of the current sources
+
+## `file` signatures
+
+`magic/panasonic-sd-voice` holds signatures for the `file` command, covered by `make test`:
+
+    file -m magic/panasonic-sd-voice MOB001.VM1
+
+## Where bit-exactness stops
+
+`trcdec` matches the original decoder except on damaged frames whose fields fall outside the valid ranges: there
+the original reads outside its own tables (`docs/format.md`, table of valid values).
+
+## The original library
+
+`trcL.dll` and `trcR.dll` in the Voice Editing installer are identical to the `trc.dll` of Voice Studio, one per
+channel of a stereo recording. None of them is in this repository; `tools/oracle.sh` runs a copy given in
+`TRC_DLL`, sandboxed.
+
+## Building and checking
+
+    make                # build/trcdec
+    make web            # build/web/index.html; needs clang with the wasm32 target and wasm-ld (package lld)
+    make test           # sanitizer part is built with clang; make test SAN_CC=gcc changes that
+    make lint           # cppcheck and clang-tidy; the checks left out are explained in .clang-tidy
+    make memcheck       # the decoder under Valgrind: all vectors, damaged and random input, the command line
+
+`build/trcdec - -` reads standard input and writes standard output. `build/trcdec --raw -r 8000` decodes bare
+frames of the two lower rates, which `trcdec` refuses in a `.VM1` because their container layout is unconfirmed.
+
+## Test data
+
+The tests compare against checksums of reference decodes (`tests/expected.md5`) made with Panasonic's `trc.dll`;
+`harness/README.md` describes how to repeat that. `tests/vectors/speech.vm1` and `enc-*.bin` are synthetic
+speech (espeak-ng) encoded with the original encoder at the three rates (`tools/make-speech-vectors.sh`), made
+for this project and under its licence; the other vectors are generated field by field.
+
+## Unpacking the public recordings
+
+- `SD_VC027.rar` has md5 `52f8096f95265148de7c46c36a2a39c3`; 7z cannot open it, `bsdtar -xf` can.
+- `data1.cab` on `VE1.iso` is an InstallShield cabinet: unpack with `unshield`.
+- Recordings without a stated licence are referenced by URL, not committed (`samples/` is git-ignored).
+
+## Where the facts come from
+
+- The container: from the files themselves, and Panasonic's FAQ for the directory layout.
+- The codec: from `trc.dll` (Voice Studio 2 for the RR-US360), disassembled to write `docs/format.md` and run as
+  the reference for every test.
+- Which recorder uses which codec: MultimediaWiki, "Panasonic SD Voice", which lists the "Triple Rate Coder"
+  among its undiscovered codecs.
+- What the name stands for and the 8 kHz rates: strings and code in `Voice Studio.exe`.

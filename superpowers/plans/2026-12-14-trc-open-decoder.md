@@ -14,7 +14,7 @@ two can later move into ffmpeg.
 (`i686-w64-windows-gnu`) for the oracle only; a disassembler of the builder's choice unpacked into a scratch
 directory.
 
-**Spec:** `docs/superpowers/specs/2026-12-14-trc-open-decoder-design.md` (facts about the format: `notes/SUMMARY.md`
+**Spec:** `superpowers/specs/2026-12-14-trc-open-decoder-design.md` (facts about the format: `notes/SUMMARY.md`
 after Task 1).
 
 ## Global Constraints

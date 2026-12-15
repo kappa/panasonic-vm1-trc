@@ -19,7 +19,7 @@ check "magic: TRC sample (long)" magic_is "$S/comm-ram-23.vm1"  "Panasonic SD Vo
 check "magic: mime type" [ "$(file -b --mime-type -m magic/panasonic-sd-voice "$S/dictation-en.vm1")" = "audio/x-panasonic-vm1" ]
 check "magic: headerless VM1 not matched" magic_not "$S/dictation-jp-mo.vm1"
 check "magic: unknown VM1 not matched"    magic_not "$S/unknown.vm1"
-check "magic: text mentioning the name not matched" magic_not docs/superpowers/specs/2026-12-14-trc-open-decoder-design.md
+check "magic: text mentioning the name not matched" magic_not docs/format.md
 check "magic: track index" magic_is "$S/dictation-en.tkm" "Panasonic SD Voice track index, first title \"Dictation_Sample\""
 check "magic: playlist"    magic_is "$S/dictation-en.plm" "Panasonic SD Voice playlist"
 
