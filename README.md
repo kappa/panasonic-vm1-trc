@@ -16,8 +16,8 @@ files never leave the computer. The page is one self-contained file, `docs/index
     build/trcdec MOB001.VM1 MOB001.wav
     build/trcdec --info SD_VOICE.TKM MOB*.VM1    # recording times, lengths, titles
 
-The result is 16-bit mono WAV at 12 kHz. C99, no dependencies; any `make` builds it. Checked on Linux, Windows, Android
-and the BSDs, on x86, ARM, RISC-V and big-endian s390x.
+The result is 16-bit mono WAV at 12 kHz. C99, no dependencies; any `make` builds it. Tested on Linux,
+Windows, Android and the BSDs, mostly under emulation; `AGENTS.md` lists what exactly.
 
 Recordings sit on the recorder or card as `SD_VOICE/SD_VCnnn/MOBnnn.VM1`. A `.pvc` file is a ZIP archive of such
 a tree: `unzip file.pvc`.

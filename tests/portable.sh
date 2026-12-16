@@ -10,7 +10,8 @@
 #   EXPECTED           checksum file                     (tests/expected.md5)
 # Exit: 0 all passed, 1 a check failed, 2 could not build or run the checks.
 set -u
-cd "$(dirname "$0")/.." || exit 2
+CDPATH=
+cd -- "$(dirname -- "$0")/.." || exit 2
 : "${CC:=cc}" "${CFLAGS:=-O2}" "${LDFLAGS:=}" "${RUN:=}" "${EXE:=}" "${OUT:=build/port/native}"
 : "${EXPECTED:=tests/expected.md5}"
 V=tests/vectors
@@ -32,9 +33,12 @@ if command -v md5sum >/dev/null 2>&1; then md5() { md5sum | cut -c1-32; }
 elif command -v md5 >/dev/null 2>&1; then md5() { command md5 | tr -d ' \n' | tail -c 32; }
 else echo "portable: neither md5sum nor md5 found" >&2; exit 2; fi
 
+[ -r "$EXPECTED" ] || { echo "portable: cannot read $EXPECTED" >&2; exit 2; }
+
 ok=0; failed=0
 check() { # name got want
-  if [ "$2" = "$3" ]; then ok=$((ok + 1)); else failed=$((failed + 1)); echo "FAIL $1: got '$2', want '$3'"; fi
+  if [ -n "$3" ] && [ "$2" = "$3" ]; then ok=$((ok + 1))
+  else failed=$((failed + 1)); echo "FAIL $1: got '$2', want '$3'"; fi
 }
 want() { sed -n "s/^\([0-9a-f]*\)  $1\$/\1/p" "$EXPECTED"; }
 
@@ -53,9 +57,14 @@ check wav-header "$(dd if="$OUT/s.wav" bs=44 count=1 2>/dev/null | md5)" af59897
 $RUN "$dec" $V/speech.vm1 "$OUT/s.wav" 2>/dev/null
 check overwrite "$?:$(tail -c +45 "$OUT/s.wav" | md5)" "0:$(want speech)"
 cp $V/speech.vm1 "$OUT/same.vm1"
-# the size limit stops a decoder that goes on to read what it writes
-(ulimit -f 4096; $RUN "$dec" "$OUT/same.vm1" "$OUT/same.vm1" 2>/dev/null)
+# the same file under another spelling and through a hard link; the size limit stops a decoder that goes on
+# to read what it writes
+rm -f "$OUT/link.vm1"
+ln "$OUT/same.vm1" "$OUT/link.vm1"
+(ulimit -f 4096; $RUN "$dec" "$OUT/same.vm1" "$OUT/./same.vm1" 2>/dev/null)
 check same-file "$?:$(md5 < "$OUT/same.vm1")" "1:$(md5 < $V/speech.vm1)"
+(ulimit -f 4096; $RUN "$dec" "$OUT/same.vm1" "$OUT/link.vm1" 2>/dev/null)
+check same-file-link "$?:$(md5 < "$OUT/same.vm1")" "1:$(md5 < $V/speech.vm1)"
 $RUN "$dec" - - < $V/speech.vm1 > "$OUT/s2.wav" 2>/dev/null
 check stdio "$(tail -c +45 "$OUT/s2.wav" | md5)" "$(want speech)"
 check info "$($RUN "$dec" --info $V/speech.vm1 2>/dev/null | tr -d '\r')" \

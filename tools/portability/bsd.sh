@@ -29,14 +29,17 @@ fi
 case $os in openbsd) nic=virtio-net-pci;; *) nic=e1000;; esac
 port=$((20000 + $$ % 10000))
 pidfile=$CACHE/$name.pid
+trap 'kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null; rm -f "$pidfile"' EXIT
+trap 'exit 130' INT TERM HUP
+# restrict=on: the machine reaches neither the host nor the network; only the forwarded ssh port exists
 qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 -display none -snapshot \
   -drive "file=$CACHE/$name.qcow2,if=virtio,format=qcow2" \
-  -nic "user,model=$nic,hostfwd=tcp:127.0.0.1:$port-:22" \
+  -nic "user,model=$nic,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
   -pidfile "$pidfile" -daemonize || exit 2
-trap 'kill "$(cat "$pidfile")" 2>/dev/null; rm -f "$pidfile"' EXIT INT TERM
 
 vm() {
-  ssh -q -p "$port" -i "$CACHE/$name.key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  ssh -q -F /dev/null -p "$port" -i "$CACHE/$name.key" -o IdentitiesOnly=yes -o ForwardAgent=no \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
       -o ConnectTimeout=5 -o BatchMode=yes root@127.0.0.1 "$@"
 }
 n=0

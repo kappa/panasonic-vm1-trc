@@ -4,3 +4,4 @@ build/
 *.o
 harness/h.exe
 .superpowers/
+*.core

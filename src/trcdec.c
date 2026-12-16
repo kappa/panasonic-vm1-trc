@@ -13,6 +13,7 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 #include "trc.h"
@@ -32,12 +33,24 @@ static void set_binary(FILE *f)
 static int same_file(FILE *in, const char *in_name, const char *out_name)
 {
 #ifdef _WIN32
-    /* no inode numbers there: compare the full paths */
-    char a[_MAX_PATH], b[_MAX_PATH];
+    /* stat() gives no inode numbers there; an output that cannot be opened does not exist yet */
+    BY_HANDLE_FILE_INFORMATION a, b;
+    HANDLE hi = (HANDLE)_get_osfhandle(_fileno(in));
+    HANDLE ho = CreateFileA(out_name, 0,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    int same;
 
-    (void)in;
-    return _fullpath(a, in_name, sizeof(a)) &&
-           _fullpath(b, out_name, sizeof(b)) && !_stricmp(a, b);
+    (void)in_name;
+    if (ho == INVALID_HANDLE_VALUE)
+        return 0;
+    same = GetFileInformationByHandle(hi, &a) &&
+           GetFileInformationByHandle(ho, &b) &&
+           a.dwVolumeSerialNumber == b.dwVolumeSerialNumber &&
+           a.nFileIndexHigh == b.nFileIndexHigh &&
+           a.nFileIndexLow == b.nFileIndexLow;
+    CloseHandle(ho);
+    return same;
 #else
     struct stat si, so;
 

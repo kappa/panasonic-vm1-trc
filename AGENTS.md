@@ -48,17 +48,18 @@ everything else. `tests/portable.sh` builds `trcdec` and `trcraw` with `$CC` and
     tools/portability/bsd.sh freebsd|openbsd|netbsd    # inside a virtual machine, with its own make and cc
 
 `matrix.sh` takes its compilers from a container it builds (`tools/portability/Containerfile`), from the
-llvm-mingw image and from the Android NDK, and skips targets whose tools are missing. `bsd.sh` fetches images of
-the vmactions project. Images, containers' output and the Wine prefix stay out of the repository, under
+llvm-mingw image and from the Android NDK, and skips targets whose tools are missing. The containers build
+without network and can write only `build/port`, but what they build then runs on the host, unconfined. `bsd.sh` fetches images of
+the vmactions project and runs them without access to the host or the network. Images, containers' output and the Wine prefix stay out of the repository, under
 `~/.cache/trcdec-port` (about 10 GB with all three BSDs) and `build/port`.
 
-Checked on 2026-12-16, all 16 checks of `tests/portable.sh` passing where run:
+Checked on 2026-12-16, all 17 checks of `tests/portable.sh` passing where run:
 
 | Target | Compiler | Run |
 |---|---|---|
-| Linux armv7, aarch64, s390x (big-endian), riscv64 | Debian stable cross gcc, static | qemu-user |
-| Windows i686, x86_64 | llvm-mingw clang | Wine |
-| Windows armv7, aarch64 | llvm-mingw clang | built, not run |
+| Linux armv7, aarch64, s390x (big-endian), riscv64 | Debian 13 cross gcc 14.2.0, static | qemu-user |
+| Windows i686, x86_64 | llvm-mingw clang 23.1.8 | Wine 11.23, not real Windows |
+| Windows armv7, aarch64 | llvm-mingw clang 23.1.8 | built, not run |
 | Android armv7, aarch64 (API 29, static) | NDK r26b clang | qemu-user |
 | FreeBSD 15.0-BETA5, OpenBSD 7.8 (clang 19.1.7), NetBSD 10.1 (gcc 10.5.0), amd64 | the system's | native, in QEMU |
 

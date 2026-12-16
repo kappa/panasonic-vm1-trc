@@ -8,6 +8,8 @@
 # A target whose tools are missing is skipped. Exit 0 unless a target failed.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
+# shellcheck disable=SC3045
+ulimit -c 0   # an emulator that aborts would leave a core dump here, with the environment in it
 : "${CONTAINER:=podman}" "${LLVM_MINGW_IMAGE:=docker.io/mstorsjo/llvm-mingw:latest}"
 # shellcheck disable=SC2012
 : "${ANDROID_NDK:=$(ls -d "$HOME"/Android/Sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)}"
@@ -20,8 +22,11 @@ ALL="linux-armv7 linux-aarch64 linux-s390x linux-riscv64 win-i686 win-x86_64 win
 have() { command -v "$1" >/dev/null 2>&1; }
 
 in_container() { # image cc out
-  "$CONTAINER" run --rm --security-opt label=disable -v "$PWD":/src -w /src \
+  mkdir -p build/port
+  "$CONTAINER" run --rm --network none --security-opt label=disable \
+    -v "$PWD":/src:ro -v "$PWD/build/port":/src/build/port -w /src \
     -e CC="$2" -e OUT="$3" -e CFLAGS="${CFLAGS:--O2}" -e LDFLAGS="${LDFLAGS:-}" -e EXE="${EXE:-}" -e BUILD_ONLY=1 \
+    -e PREBUILT= \
     "$1" sh tests/portable.sh
 }
 
@@ -62,7 +67,7 @@ one() { # target; prints the status word, leaves the log in $log
     ndk)
       bin=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
       [ -x "$bin/$cc" ] || { echo "skipped (no Android NDK)"; return; }
-      CC="$bin/$cc" OUT="$out" LDFLAGS="$LDFLAGS" BUILD_ONLY=1 sh tests/portable.sh > "$log" 2>&1 ||
+      CC="$bin/$cc" OUT="$out" LDFLAGS="$LDFLAGS" BUILD_ONLY=1 PREBUILT='' sh tests/portable.sh > "$log" 2>&1 ||
         { echo FAIL; return; };;
   esac
   [ -n "$run" ] || { echo built; return; }
@@ -74,7 +79,11 @@ one() { # target; prints the status word, leaves the log in $log
     run="env -u DISPLAY -u WAYLAND_DISPLAY WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= WINEPREFIX=$CACHE/wine wine"
     [ -d "$CACHE/wine" ] || $run wineboot --init >> "$log" 2>&1
   fi
-  if PREBUILT=1 RUN="$run" EXE="$EXE" OUT="$out" sh tests/portable.sh >> "$log" 2>&1; then echo ok; else echo FAIL; fi
+  if BUILD_ONLY='' PREBUILT=1 RUN="$run" EXE="$EXE" OUT="$out" sh tests/portable.sh >> "$log" 2>&1; then
+    echo ok
+  else
+    echo FAIL
+  fi
 }
 
 failed=
