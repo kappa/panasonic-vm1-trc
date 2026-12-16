@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /*
- * Test tool: decode a bare stream of TRC frames to raw PCM (s16, host byte
- * order).
+ * Test tool: decode a bare stream of TRC frames to raw PCM (s16le).
  *   trcraw [--fixed24] FRAMES.bin OUT.pcm
  * With --fixed24 every frame occupies 24 bytes whatever its type, as in an HQ
  * .VM1 file.
@@ -16,9 +15,10 @@ int main(int argc, char **argv)
 {
     uint8_t frame[TRC_MAX_FRAME_SIZE];
     int16_t pcm[TRC_FRAME_SAMPLES];
+    uint8_t bytes[2 * TRC_FRAME_SAMPLES];
     TRCContext ctx;
     FILE *in, *out;
-    int fixed = 0, limited = 0;
+    int fixed = 0, limited = 0, i;
 
     if (argc > 1 && !strcmp(argv[1], "--fixed24")) {
         fixed = 1;
@@ -46,7 +46,11 @@ int main(int argc, char **argv)
         if (fread(frame + 1, 1, size - 1, in) != size - 1)
             break;
         limited += trc_decode_frame(&ctx, frame, pcm);
-        if (fwrite(pcm, sizeof(pcm), 1, out) != 1)
+        for (i = 0; i < TRC_FRAME_SAMPLES; i++) {
+            bytes[2 * i]     = (uint8_t)((uint16_t)pcm[i] & 0xff);
+            bytes[2 * i + 1] = (uint8_t)((uint16_t)pcm[i] >> 8);
+        }
+        if (fwrite(bytes, sizeof(bytes), 1, out) != 1)
             break;
     }
     fclose(in);

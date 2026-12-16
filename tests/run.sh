@@ -219,4 +219,10 @@ if [ ! -f "$S/dictation-en.vm1" ]; then echo "SKIP cli: no samples"
 elif [ -x build/trcdec ]; then cli
 else bad "cli: build/trcdec missing"; fi
 
+# --- portability: the script the cross-compiled targets and the BSDs run (tools/portability) ---
+check "portable: native build and checks" sh tests/portable.sh
+if command -v bmake >/dev/null 2>&1; then
+  check "portable: builds with BSD make" sh -c 'rm -rf build/bm && mkdir build/bm && cp -r Makefile src build/bm/ && cd build/bm && bmake && test -x build/trcdec'
+fi
+
 [ $fail = 0 ] && echo "all tests passed" || { echo "TESTS FAILED"; exit 1; }

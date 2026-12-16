@@ -37,6 +37,13 @@ channel of a stereo recording. None of them is in this repository; `tools/oracle
 `build/trcdec - -` reads standard input and writes standard output. `build/trcdec --raw -r 8000` decodes bare
 frames of the two lower rates, which `trcdec` refuses in a `.VM1` because their container layout is unconfirmed.
 
+## Portability
+
+`Makefile` is for any make and builds only `build/trcdec`; GNU make reads `GNUmakefile`, which includes it and adds
+everything else. `tests/portable.sh` builds `trcdec` and `trcraw` with `$CC` and compares their decodes with
+`tests/expected.md5`, using only sh, a compiler and `md5sum` or `md5`; `make check` runs it. Its variables (`CC`,
+`CFLAGS`, `LDFLAGS`, `RUN`, `EXE`, `OUT`, `BUILD_ONLY`, `PREBUILT`, `EXPECTED`) are described at its top.
+
 ## Test data
 
 The tests compare against checksums of reference decodes (`tests/expected.md5`) made with Panasonic's `trc.dll`;

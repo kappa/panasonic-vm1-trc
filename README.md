@@ -16,7 +16,7 @@ files never leave the computer. The page is one self-contained file, `docs/index
     build/trcdec MOB001.VM1 MOB001.wav
     build/trcdec --info SD_VOICE.TKM MOB*.VM1    # recording times, lengths, titles
 
-The result is 16-bit mono WAV at 12 kHz. C99, no dependencies.
+The result is 16-bit mono WAV at 12 kHz. C99, no dependencies; any `make` builds it.
 
 Recordings sit on the recorder or card as `SD_VOICE/SD_VCnnn/MOBnnn.VM1`. A `.pvc` file is a ZIP archive of such
 a tree: `unzip file.pvc`.
@@ -48,7 +48,7 @@ one of them bit-identically to the original decoder.
 ## Development
 
     tools/fetch-samples.sh    # public sample recordings, about 2 MB
-    make test
+    make test                 # GNU make
 
 The tests need neither Panasonic's software nor Wine. See `AGENTS.md` for the rest.
 
