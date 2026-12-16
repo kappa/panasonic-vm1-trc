@@ -10,9 +10,42 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "trc.h"
 #include "vm1.h"
+
+/** Standard input and output are text streams on Windows until told otherwise. */
+static void set_binary(FILE *f)
+{
+#ifdef _WIN32
+    _setmode(_fileno(f), _O_BINARY);
+#else
+    (void)f;
+#endif
+}
+
+/** Whether writing out_name would overwrite the open input. */
+static int same_file(FILE *in, const char *in_name, const char *out_name)
+{
+#ifdef _WIN32
+    /* no inode numbers there: compare the full paths */
+    char a[_MAX_PATH], b[_MAX_PATH];
+
+    (void)in;
+    return _fullpath(a, in_name, sizeof(a)) &&
+           _fullpath(b, out_name, sizeof(b)) && !_stricmp(a, b);
+#else
+    struct stat si, so;
+
+    (void)in_name;
+    return !fstat(fileno(in), &si) && !stat(out_name, &so) &&
+           si.st_dev == so.st_dev && si.st_ino == so.st_ino;
+#endif
+}
 
 static void put_le(uint8_t *p, uint32_t v, int bytes)
 {
@@ -192,16 +225,13 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
         rate = h.sample_rate;
     }
 
-    if (!to_stdout && in != stdin) {
-        struct stat si, so;
-
-        if (!fstat(fileno(in), &si) && !stat(out_name, &so) &&
-            si.st_dev == so.st_dev && si.st_ino == so.st_ino) {
-            fprintf(stderr, "trcdec: %s: input and output are the same file\n",
-                    out_name);
-            return 1;
-        }
+    if (!to_stdout && in != stdin && same_file(in, in_name, out_name)) {
+        fprintf(stderr, "trcdec: %s: input and output are the same file\n",
+                out_name);
+        return 1;
     }
+    if (to_stdout)
+        set_binary(stdout);
     out = to_stdout ? stdout : fopen(out_name, "wb");
     if (!out) {
         perror(out_name);
@@ -304,6 +334,8 @@ int main(int argc, char **argv)
     in_name = argv[1];
 
     from_stdin = !strcmp(in_name, "-");
+    if (from_stdin)
+        set_binary(stdin);
     in         = from_stdin ? stdin : fopen(in_name, "rb");
     if (!in) {
         perror(in_name);

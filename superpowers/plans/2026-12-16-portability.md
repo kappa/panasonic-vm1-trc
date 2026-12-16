@@ -142,7 +142,7 @@ If the matrix finds nothing, this task is a note in the ledger and no commit.
 
 - [ ] **Step 1: Failing test.** `tools/portability/bsd.sh netbsd` does not exist (NetBSD first: its image is the smallest, about 350 MB).
 - [ ] **Step 2: Write `bsd.sh`;** read the release's `.xml` asset once to learn the machine settings the image expects (disk bus, network card, firmware) and hard-code what is needed per OS.
-- [ ] **Step 3: Run all three.** Expected last line each: `portable: 14 ok, 0 failed`. A failure goes back to Task 3's procedure.
+- [ ] **Step 3: Run all three.** Expected last line each: `portable: 16 ok, 0 failed`. A failure goes back to Task 3's procedure.
 - [ ] **Step 4: Commit** "BSD virtual machines for the portability check".
 
 ### Task 5: RISC-V hardware, and the record
