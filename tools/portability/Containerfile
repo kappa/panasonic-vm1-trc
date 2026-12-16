@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Cross-compilers for tools/portability/matrix.sh. The programs they build are static and run on the host
+# under qemu-user.
+FROM docker.io/library/debian:stable-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc-arm-linux-gnueabihf libc6-dev-armhf-cross \
+        gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        gcc-s390x-linux-gnu libc6-dev-s390x-cross \
+        gcc-riscv64-linux-gnu libc6-dev-riscv64-cross \
+    && rm -rf /var/lib/apt/lists/*
