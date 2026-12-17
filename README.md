@@ -49,7 +49,7 @@ one of them bit-identically to the original decoder.
 ## Development
 
     tools/fetch-samples.sh    # public sample recordings, about 2 MB
-    make test                 # GNU make
+    make test
 
 The tests need neither Panasonic's software nor Wine. See `AGENTS.md` for the rest.
 
