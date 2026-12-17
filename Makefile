@@ -12,7 +12,7 @@ CODEC_H   = src/trc.h src/trc_tables.h
 TRCDEC    = src/trcdec.c src/vm1.c
 DEV       = build/trcdec build/trcdec-san build/trcraw build/trcraw-san
 
-.PHONY: all check test lint memcheck web docs clean
+.PHONY: all check test lint memcheck web docs source-id clean
 all: build/trcdec
 
 build/trcdec: $(TRCDEC) src/vm1.h $(CODEC) $(CODEC_H)
@@ -39,23 +39,30 @@ check:
 WASM_LD      ?=
 FIND_WASM_LD  = command -v wasm-ld || ls /usr/lib64/llvm*/bin/wasm-ld 2>/dev/null | tail -n 1
 WEB_SRC       = web/wasm.c web/libc.c src/vm1.c $(CODEC)
-web:
+WEB_DEPS      = $(WEB_SRC) $(CODEC_H) src/vm1.h web/include/string.h web/page.html tools/build-web.py
+web: build/web/index.html
+build/web/index.html: $(WEB_DEPS)
 	@mkdir -p build/web/obj
 	set -e; inc=$$(clang -print-resource-dir)/include; for f in $(WEB_SRC); do \
 	  clang --target=wasm32 -mcpu=mvp -O2 -std=c99 -Wall -Wextra -ffreestanding -fno-builtin \
 	    -nostdinc -isystem $$inc -Iweb/include -Isrc -c -o build/web/obj/$$(basename $$f .c).o $$f; done
 	ld="$(WASM_LD)"; [ -n "$$ld" ] || ld=$$($(FIND_WASM_LD)); \
 	  "$$ld" --no-entry --strip-all --export-dynamic -z stack-size=65536 -o build/web/trc.wasm build/web/obj/*.o
-	python3 tools/build-web.py build/web/trc.wasm build/web/index.html
+	python3 tools/build-web.py build/web/trc.wasm $@ $(WEB_DEPS)
 
 # The committed copy of the page, served as the project's web site. Run after changing its sources.
-docs: web
+docs: build/web/index.html
 	cp build/web/index.html docs/index.html
 
-# the page is rebuilt for the tests where wasm-ld exists; elsewhere they check the committed copy
+# the hash of WEB_DEPS that a page built from them carries
+SOURCE_ID = python3 tools/build-web.py --source-id $(WEB_DEPS)
+source-id:
+	@$(SOURCE_ID)
+
+# the page is built for the tests where wasm-ld exists; elsewhere they check the committed copy
 test: $(DEV)
 	@ld="$(WASM_LD)"; [ -n "$$ld" ] || ld=$$($(FIND_WASM_LD)); [ -z "$$ld" ] || $(MAKE) web
-	@sh tests/run.sh
+	@WEB_ID=$$($(SOURCE_ID)) sh tests/run.sh
 
 SRC = src/trc.c src/vm1.c src/trcdec.c tests/trcraw.c
 lint:

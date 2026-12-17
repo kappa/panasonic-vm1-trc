@@ -3,11 +3,11 @@
 ## After changing anything the web page is built from
 
 `docs/index.html` is a committed build product. It carries a source id (page footer and `<meta name="source">`):
-a hash of the files it was built from, listed by `tools/build-web.py --sources`. `make test` fails if the
+a hash of the files it was built from, `WEB_DEPS` in the `Makefile`. `make test` fails if the
 committed page is behind them.
 
     make docs                          # rebuild and copy to docs/index.html
-    tools/build-web.py --source-id     # id of the current sources
+    make source-id                     # id of the current sources
 
 ## `file` signatures
 

@@ -108,7 +108,7 @@ fi
 
 # --- web: the page's decoder (WebAssembly) under Node gives the same WAV files as trcdec ---
 # docs/index.html is the committed build; it carries a hash of the sources it was built from
-want=$(python3 tools/build-web.py --source-id)
+want=${WEB_ID:?run by make test}
 check "web: docs/index.html is built from the current sources ($want)" grep -q "name=\"source\" content=\"$want\"" docs/index.html
 check "web: the page shows its source id" grep -q "<span id=\"source\">$want</span>" docs/index.html
 PAGE=docs/index.html; [ -f build/web/index.html ] && PAGE=build/web/index.html
@@ -223,7 +223,7 @@ else bad "cli: build/trcdec missing"; fi
 check "portable: native build and checks" sh tests/portable.sh
 if command -v bmake >/dev/null 2>&1; then
   check "portable: builds with BSD make" sh -c 'rm -rf build/bm && mkdir build/bm && cp -r Makefile src build/bm/ && cd build/bm && bmake && test -x build/trcdec'
-  check "portable: BSD make reads every target" sh -c 'bmake -n lint memcheck web docs clean >/dev/null'
+  check "portable: BSD make reads every target" sh -c 'bmake -n lint memcheck web docs source-id clean >/dev/null'
 fi
 
 [ $fail = 0 ] && echo "all tests passed" || { echo "TESTS FAILED"; exit 1; }
