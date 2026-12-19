@@ -37,13 +37,15 @@ a short one would let the missing cases be added. Zip it and attach it to an iss
 
 ## Public recordings
 
-Thirteen recordings by Panasonic recorders were found on the public web, all in HQ mode. `trcdec` decodes every
+Fourteen recordings by Panasonic recorders were found on the public web, all in HQ mode. `trcdec` decodes every
 one of them bit-identically to the original decoder.
 
 - `samples.ffmpeg.org/A-codecs/pvc/`: `comm-ram-23.pvc`, `Dictation_sample.pvc`;
 - Panasonic's support site: `Dictation_Sample_Pro.exe` (see `tools/fetch-samples.sh`);
 - the Voice Editing Ver. 1 disc (`VE1.iso`, Internet Archive item `PanasonicVoiceEditing2`): three
   `*_Dictation_Sample.pvc` inside `Voice_Editing/data1.cab`;
+- the Voice Editing Ver. 2 disc (`VoiceEditingV2.iso`, Internet Archive item `voice-editing-v-2`): the same
+  three files, of which `Japanese_Dictation_Sample.pvc` is a different recording;
 - `files.elektroda.pl/785725,sd_vc027.html`: `SD_VC027.rar`, seven recordings, 3.5 hours.
 
 ## Development
