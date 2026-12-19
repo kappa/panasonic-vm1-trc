@@ -56,6 +56,11 @@ build/trcdec tests/vectors/speech.vm1 build/speech.wav 2>/dev/null || true
 want=$(grep " speech\$" tests/expected.md5 | cut -d' ' -f1)
 check "encoded: speech.vm1 decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/speech.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
 
+# --- recorded: a recording made on an RR-US recorder ---
+build/trcdec tests/vectors/voice.vm1 build/voice.wav 2>/dev/null || true
+want=$(grep " voice\$" tests/expected.md5 | cut -d' ' -f1)
+check "recorded: voice.vm1 decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/voice.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
+
 # --- robustness: fields the original decoder cannot handle, and plain noise, under the sanitizers ---
 san() { timeout 120 build/trcraw-san "$@"; }
 rc=0; san tests/vectors/oor.bin build/oor-san.pcm 2>build/oor.err || rc=$?

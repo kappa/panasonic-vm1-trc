@@ -71,6 +71,8 @@ The tests compare against checksums of reference decodes (`tests/expected.md5`) 
 `harness/README.md` describes how to repeat that. `tests/vectors/speech.vm1` and `enc-*.bin` are synthetic
 speech (espeak-ng) encoded with the original encoder at the three rates (`tools/make-speech-vectors.sh`), made
 for this project and under its licence; the other vectors are generated field by field.
+`tests/vectors/voice.vm1` is a real recording, the author's own voice on one of these recorders in the 2000s,
+also under the project's licence.
 
 ## Unpacking the public recordings
 
