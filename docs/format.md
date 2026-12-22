@@ -40,26 +40,52 @@ Numbers in the header are big-endian.
 | 0x000 | 2 | `02 00` |
 | 0x002 | 18 | ASCII `Panasonic SD Voice` |
 | 0x01A | 8 | codec name, ASCII, zero-padded: `TRC` |
-| 0x022 | 4 | mode word; `01 00 02 00` in every TRC HQ file seen |
+| 0x022 | 1 | `01` |
+| 0x024 | 1 | recording mode, see below; `02` in every TRC file seen |
 | 0x032 | 2 | unknown; 0 in most files, `4A 38` in one |
 | 0x072 | 2 | unknown; 0 in most files, `8C A0` in one |
 | 0x200 | | audio data, to the end of the file |
 
 All other header bytes are zero in every file seen.
 
-**Audio data (TRC HQ).** A sequence of 512-byte blocks. Each block holds 21 frames of 24 bytes, followed by 8 bytes
-of `FF`. The last block of a file is usually shorter: it ends after its last frame and has no padding.
+**Audio data (TRC, mode 2).** A sequence of 512-byte blocks. Each block holds 21 frames of 24 bytes, followed by
+8 bytes of `FF`. The last block of a file is usually shorter: it ends after its last frame and has no padding.
 
 One frame decodes to 160 samples of 16-bit mono audio at 12,000 Hz (13.33 ms), so the net bit rate is 14.4 kbit/s
-and a block is 0.28 s.
+and a block is 0.28 s. The recorders call this mode HQ.
+
+**The other TRC modes.** Voice Studio 2.30 and Voice Editing 2 write and read six layouts, chosen by the byte at
+0x24. The codec name is `TRC` and the byte at 0x22 is 1 in all of them:
+
+| 0x24 | Channels | Frame | Sample rate | Block |
+|---|---|---|---|---|
+| 0 | 1 | 11 bytes (type 0) | 8000 Hz | 528 bytes: 48 frames |
+| 1 | 1 | 18 bytes (type 1) | 8000 Hz | 512 bytes: 28 frames + 8 bytes `FF` |
+| 2 | 1 | 24 bytes (type 2) | 12000 Hz | 512 bytes: 21 frames + 8 bytes `FF` |
+| 8 | 2 | 11 bytes | 8000 Hz | 528 bytes: 24 pairs of frames |
+| 9 | 2 | 18 bytes | 8000 Hz | 512 bytes: 14 pairs + 8 bytes `FF` |
+| 10 | 2 | 24 bytes | 12000 Hz | 512 bytes: 10 pairs + 32 bytes `FF` |
+
+In a stereo file frames alternate: left, right, left, right. Each channel is a mono stream of its own, decoded
+by its own copy of the library (`trcL.dll`, `trcR.dll`), and a block takes as many whole pairs as fit.
+
+Only mode 2 has been seen in files. The other five rows are read from the code of the two programs, and files
+laid out this way were generated for this project with the original encoder (they are not in the repository);
+no recorder's or Panasonic program's file in these modes was available to compare with, and the generated files
+were not opened in Panasonic's software. Which of modes 0 and 1 the recorders call FQ and which SP is not known.
+
+**How the programs find the padding.** They do not count frames. A frame whose first byte has its two top bits
+set is taken as padding and not decoded; the reader skips 8 bytes there (22 in the low-rate modes). On every
+mode 2 recording examined this gives the same frames as the fixed layout above, and all padding is `FF`. One
+consequence: the two silence frame types of the codec (section 5.1), which begin with those bits, cannot be
+stored in a VM1 file. Both programs also call the encoder with silence detection off.
 
 **Headerless variant.** At least one Panasonic-made VM1 (not TRC; about 32 kbit/s, probably G.726) has the first
 0x30 bytes zeroed: no signature and no codec name. Such files can only be recognised by their surroundings
 (`SD_VOICE.TKM` next to them).
 
-Not known: the meaning of the two unknown fields; whether the second half of the mode word is the mode number of
-section 5.1, which would give the layouts of the two lower-rate modes; stereo files; anything about the ADPCM2 and
-G.726 layouts (for ADPCM2 see github.com/vvant/vm1-decoder).
+Not known: the meaning of the two unknown fields; anything about the ADPCM2 and G.726 layouts (for ADPCM2 see
+github.com/vvant/vm1-decoder; the programs write 0, 1 or 2 at 0x24 for it as well).
 
 ## 3. `SD_VOICE.TKM`
 
@@ -115,19 +141,17 @@ the frame type:
 | 4 | `111` | 2 | nothing transmitted | 4 × 40 |
 
 Panasonic's encoder takes the rate (0, 1, 2) and a silence-detection switch as arguments for every frame.
-In Voice Studio 2.30 the rate follows a per-file mode number, and so do sample rate and block layout:
+Voice Studio 2.30 and Voice Editing 2 use one rate for a whole file, with the sample rate that goes with it:
 
-| Mode | Frame type | Sample rate | Bit rate | Block |
-|---|---|---|---|---|
-| 1 | 0 | 8000 Hz | 4.4 kbit/s | 528 bytes: 48 frames |
-| 3 | 1 | 8000 Hz | 7.2 kbit/s | 512 bytes: 28 frames + 8 bytes |
-| any other (2) | 2 | 12000 Hz | 14.4 kbit/s | 512 bytes: 21 frames + 8 bytes |
+| Frame type | Sample rate | Bit rate per channel |
+|---|---|---|
+| 0 | 8000 Hz | 4.4 kbit/s |
+| 1 | 8000 Hz | 7.2 kbit/s |
+| 2 | 12000 Hz | 14.4 kbit/s |
 
-Only the last row has been seen in files (HQ recordings of RR-US530/630: every one of 2.6 million frames examined
-is of type 2). The first two rows are read from the program's code, not confirmed with files; that the mode number
-is the 16-bit word at 0x24 of the VM1 header, which is 2 in HQ files, is likely but equally unconfirmed. Which of
-them the recorders call FQ and SP is not known. Voice Studio encodes with silence detection off; no file with
-frames of type 3 or 4 has been seen.
+Only type 2 has been seen in files (HQ recordings of RR-US530/630: every one of 2.6 million frames examined is
+of type 2). The sample rates of the other two are read from the programs' code. Types 3 and 4 exist in the codec
+only: a VM1 file cannot hold them (section 2).
 
 ### 5.2 Bit allocation
 
@@ -257,8 +281,12 @@ discard it.
    values taken as 0), followed by gain control: the ratio of the subframe's input and output amplitudes is
    smoothed sample by sample, `gain = 0.9375·gain + ratio/16`, and applied. The result is the output.
 
-The original finally multiplies every sample by a volume factor, which is 1 unless set through a separate
-function of the DLL (`vSet_volume`) that Voice Studio does not use.
+The original finally multiplies every sample by a volume factor and clips. The factor is 1 unless set through
+a separate function of the DLL, `vSet_volume(decode, encode)`, in units of 1/256; the same call sets a factor
+applied to the encoder's input. Voice Studio and Voice Editing both call it with (0x400, 0x40) right after
+loading the library: decoded audio times 4, audio to be encoded times 1/4. So the codec carries speech 12 dB
+below the level Panasonic's software plays it at, and recordings decoded as described here peak at about a fifth
+of full scale. `trcdec` gives this level of the codec itself, factor 1, which loses nothing: times 4 can clip.
 
 ### 5.6 Tables
 
@@ -277,9 +305,9 @@ The codec's constants are in `src/trc_tables.c`, produced from the DLL by `tools
 
 ### 5.7 Not known
 
-- Files in the two lower rates (modes 1 and 3 above), and stereo files of other recorder models: none were
-  available. The block layout given for them comes from code reading only.
-- Stereo: Voice Editing installs the same library twice (`trcL.dll`, `trcR.dll`), so a stereo recording is two
-  independent mono streams; how they are interleaved in the file is not known.
+- Files in the two lower rates and stereo files of other recorder models: none were available. Their layouts
+  (section 2) come from code reading only.
+- Voice Editing 2 knows four more TRC variants with blocks of 2048 or 2112 bytes, behind a different file
+  wrapper. They were not followed.
 - The encoder. The DLL contains one (`vEncode(pcm, frame, rate, silence_detection)`, 160 samples in, one frame
   out); it was run to make test streams, not analysed.

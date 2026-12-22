@@ -16,8 +16,9 @@ files never leave the computer. The page is one self-contained file, `docs/index
     build/trcdec MOB001.VM1 MOB001.wav
     build/trcdec --info SD_VOICE.TKM MOB*.VM1    # recording times, lengths, titles
 
-The result is 16-bit mono WAV at 12 kHz. C99, no dependencies; any `make` builds it. Tested on Linux,
-Windows, Android and the BSDs, mostly under emulation; `AGENTS.md` lists what exactly.
+The result is 16-bit mono WAV at 12 kHz. It is quiet, since that is the level the codec carries: Panasonic's
+software plays it four times louder (`docs/format.md`, section 5.5). C99, no dependencies; any `make` builds it.
+Tested on Linux, Windows, Android and the BSDs, mostly under emulation; `AGENTS.md` lists what exactly.
 
 Recordings sit on the recorder or card as `SD_VOICE/SD_VCnnn/MOBnnn.VM1`. A `.pvc` file is a ZIP archive of such
 a tree: `unzip file.pvc`.
@@ -27,8 +28,8 @@ a tree: `unzip file.pvc`.
 | | |
 |---|---|
 | TRC, HQ mode (RR-US530/630) | yes |
-| TRC, FQ and SP modes | not yet: the codec works, but no recorder file was available to confirm the file layout |
-| TRC stereo (other recorder models) | no; no files |
+| TRC, FQ and SP modes | not yet: the codec works and the file layout is known from Panasonic's programs, but no recorder file was available to confirm it |
+| TRC stereo (other recorder models) | not yet, for the same reason |
 | `ADPCM2` (RR-XR320/330, RR-US520/620) | no; see github.com/vvant/vm1-decoder |
 | `G.726` (SD camcorders, mobile devices) | no; FFmpeg decodes G.726 |
 

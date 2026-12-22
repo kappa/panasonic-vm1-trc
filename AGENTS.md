@@ -35,7 +35,8 @@ channel of a stereo recording. None of them is in this repository; `tools/oracle
     make memcheck       # the decoder under Valgrind: all vectors, damaged and random input, the command line
 
 `build/trcdec - -` reads standard input and writes standard output. `build/trcdec --raw -r 8000` decodes bare
-frames of the two lower rates, which `trcdec` refuses in a `.VM1` because their container layout is unconfirmed.
+frames of the two lower rates, which `trcdec` refuses in a `.VM1`, as it does stereo: their layouts are known from
+Panasonic's programs (`docs/format.md`, section 2) but not confirmed with a recorder's file.
 
 ## Portability
 
@@ -87,4 +88,5 @@ also under the project's licence.
   the reference for every test.
 - Which recorder uses which codec: MultimediaWiki, "Panasonic SD Voice", which lists the "Triple Rate Coder"
   among its undiscovered codecs.
-- What the name stands for and the 8 kHz rates: strings and code in `Voice Studio.exe`.
+- What the name stands for, the 8 kHz rates, the header's mode byte, the stereo and lower-rate layouts and the
+  playback volume: strings and code in `Voice Studio.exe` (2.30) and `Voice Editing.exe` (Ver. 2), read, not run.
