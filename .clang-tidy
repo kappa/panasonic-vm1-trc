@@ -5,12 +5,13 @@
 #  suspicious-string-compare, assignment-in-if-condition, implicit-bool-conversion: FFmpeg idiom (!strcmp(...)).
 #  reserved-identifier: _POSIX_C_SOURCE is a feature-test macro.
 #  not-null-terminated-result: WAV chunk tags are not strings.
+#  signed-bitwise: shifts and masks of int are what a fixed-point codec consists of.
 Checks: >
   clang-analyzer-*,bugprone-*,cert-*,misc-*,performance-*,portability-*,readability-*,
   -bugprone-narrowing-conversions,-bugprone-implicit-widening-of-multiplication-result,
   -cert-err33-c,-bugprone-suspicious-string-compare,-bugprone-assignment-in-if-condition,
   -bugprone-reserved-identifier,-cert-dcl37-c,-cert-dcl51-cpp,-bugprone-not-null-terminated-result,
-  -bugprone-easily-swappable-parameters,-misc-include-cleaner,
+  -bugprone-easily-swappable-parameters,-misc-include-cleaner,-bugprone-signed-bitwise,
   -readability-magic-numbers,-readability-identifier-length,-readability-braces-around-statements,
   -readability-isolate-declaration,-readability-function-cognitive-complexity,
   -readability-math-missing-parentheses,-readability-implicit-bool-conversion,
