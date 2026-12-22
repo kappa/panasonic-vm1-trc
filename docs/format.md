@@ -199,6 +199,12 @@ this decoder produces the same (tested). The encoder was never seen to produce a
 Every frame depends on the state left by the frames before it, so after a damaged frame the output differs from
 the original for some time even if all later frames are intact.
 
+The same holds for a decoder started in the middle of a recording, as after a seek. Measured on the two recordings
+in `tests/vectors`, starting at every second frame and comparing with a decode from the beginning: the output
+becomes identical after 22 to 24 frames on median, but can take up to 146; the largest difference is below 0.5% of
+full scale after 30 frames (0.4 s). A player that seeks should decode about that much ahead of the target and
+discard it.
+
 ### 5.5 Decoding a frame
 
 1. **LSP.** Types 0–3: the vector is the concatenation of `trc_lsp_cb0[LSP0]` (3 values), `trc_lsp_cb1[LSP1]`
