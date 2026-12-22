@@ -15,6 +15,7 @@ done
 head -c 1000000 /dev/urandom > build/memcheck.bin
 run "valgrind: random bytes" 0 $V build/trcraw build/memcheck.bin build/memcheck.pcm
 run "valgrind: trcdec" 0 $V build/trcdec tests/vectors/speech.vm1 build/memcheck.wav
+run "valgrind: trcdec, stereo" 0 $V build/trcdec tests/vectors/stereo-low.vm1 build/memcheck.wav
 run "valgrind: trcdec to stdout" 0 $V build/trcdec tests/vectors/speech.vm1 -
 run "valgrind: trcdec --raw" 0 $V build/trcdec --raw -r 8000 tests/vectors/enc-low.bin build/memcheck.wav
 run "valgrind: trcdec --info" 0 $V build/trcdec --info tests/vectors/speech.vm1 tests/vectors/speech.tkm

@@ -1,21 +1,40 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Wrap a bare stream of 24-byte TRC frames in a VM1 container (HQ layout): FRAMES.bin OUT.vm1 [OUT.tkm].
+"""Wrap a bare stream of TRC frames in a VM1 container: [--right RIGHT.bin] FRAMES.bin OUT.vm1 [OUT.tkm].
 
-The optional track index holds one record with the fields docs/format.md describes."""
+The layout follows from the frames' type (docs/format.md, section 2); with --right the result is stereo.
+The optional track index holds one record with the fields docs/format.md describes; it is written for
+the mono high-rate layout only."""
 import struct
 import sys
 
-src, dst = sys.argv[1], sys.argv[2]
+args = sys.argv[1:]
+chans = []
+if args[0] == "--right":
+    chans = [open(args[1], "rb").read()]
+    args = args[2:]
+src, dst = args[0], args[1]
 frames = open(src, "rb").read()
-assert len(frames) % 24 == 0 and all(frames[i] >> 6 == 2 for i in range(0, len(frames), 24))
-header = b"\x02\x00Panasonic SD Voice".ljust(0x1A, b"\0") + b"TRC".ljust(8, b"\0") + bytes([1, 0, 2, 0])
+chans.insert(0, frames)
+rate = frames[0] >> 6
+size = (11, 18, 24)[rate]
+assert all(len(c) == len(frames) and len(c) % size == 0 and
+           all(c[i] >> 6 == rate for i in range(0, len(c), size)) for c in chans)
+block = 528 if rate == 0 else 512
+unit = size * len(chans)
+header = b"\x02\x00Panasonic SD Voice".ljust(0x1A, b"\0") + b"TRC".ljust(8, b"\0")
+header += bytes([1, 0, rate + 8 * (len(chans) - 1), 0])
 with open(dst, "wb") as out:
     out.write(header.ljust(0x200, b"\0"))
-    for b in range(0, len(frames), 504):
-        block = frames[b:b + 504]
-        out.write(block + (b"\xff" * 8 if len(block) == 504 else b""))
-if len(sys.argv) > 3:
+    used = 0
+    for i in range(0, len(frames), size):
+        if used + unit > block:
+            out.write(b"\xff" * (block - used))
+            used = 0
+        for c in chans:
+            out.write(c[i:i + size])
+        used += unit
+if len(args) > 2:
     n = len(frames) // 24
     size = len(frames) + n // 21 * 8
     rec = bytearray(1024)
@@ -28,4 +47,4 @@ if len(sys.argv) > 3:
     struct.pack_into(">I", rec, 0x40, size)
     rec[0x51:0x58] = bytes.fromhex("20261214120000")
     rec[0x100:0x107] = b"\1speech"
-    open(sys.argv[3], "wb").write(rec)
+    open(args[2], "wb").write(rec)

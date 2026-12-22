@@ -10,7 +10,8 @@ loadCodec().then((codec) => {
     try {
         const r = vm1ToWav(codec, new Uint8Array(fs.readFileSync(src)));
         fs.writeFileSync(dst, r.wav);
-        console.log(`${r.rate} Hz, ${r.seconds.toFixed(1)} s, ${r.limited} limited`);
+        console.log(`${r.rate} Hz, ${r.seconds.toFixed(1)} s, ${r.limited} limited` +
+                    (r.unconfirmed ? ", unconfirmed" : ""));
     } catch (e) {
         console.error(e.message);
         process.exit(2);

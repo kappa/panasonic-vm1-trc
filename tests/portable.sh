@@ -69,6 +69,12 @@ $RUN "$dec" - - < $V/speech.vm1 > "$OUT/s2.wav" 2>/dev/null
 check stdio "$(tail -c +45 "$OUT/s2.wav" | md5)" "$(want speech)"
 check info "$($RUN "$dec" --info $V/speech.vm1 2>/dev/null | tr -d '\r')" \
   "$V/speech.vm1: TRC, 12000 Hz mono, 833 frames, 11.1 s"
+for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do
+  rm -f "$OUT/m.wav"
+  $RUN "$dec" $V/$v.vm1 "$OUT/m.wav" 2>/dev/null
+  check $v "$(tail -c +45 "$OUT/m.wav" | md5)" "$(want $v)"
+done
+check wav-header-stereo "$(dd if="$OUT/m.wav" bs=44 count=1 2>/dev/null | md5)" ab3a99c41cb27569851702e5a92016f4
 
 echo "portable: $ok ok, $failed failed"
 [ $failed = 0 ]

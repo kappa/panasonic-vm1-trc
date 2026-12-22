@@ -6,6 +6,7 @@
  * this program decodes.
  */
 #define _POSIX_C_SOURCE 200809L
+#define ISSUES "https://github.com/kappa/panasonic-vm1-trc/issues"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -69,7 +70,8 @@ static void put_le(uint8_t *p, uint32_t v, int bytes)
 }
 
 /* data_bytes of 0xffffffff means "until the end of the stream" */
-static int write_wav_header(FILE *f, int sample_rate, uint32_t data_bytes)
+static int write_wav_header(FILE *f, int sample_rate, int channels,
+                            uint32_t data_bytes)
 {
     uint8_t h[44];
 
@@ -78,10 +80,10 @@ static int write_wav_header(FILE *f, int sample_rate, uint32_t data_bytes)
            4);
     put_le(h + 16, 16, 4);
     put_le(h + 20, 1, 2);                   /* PCM */
-    put_le(h + 22, 1, 2);                   /* mono */
+    put_le(h + 22, channels, 2);
     put_le(h + 24, sample_rate, 4);
-    put_le(h + 28, sample_rate * 2, 4);
-    put_le(h + 32, 2, 2);
+    put_le(h + 28, sample_rate * 2 * channels, 4);
+    put_le(h + 32, 2 * channels, 2);
     put_le(h + 34, 16, 2);
     memcpy(h + 36, "data", 4);
     put_le(h + 40, data_bytes, 4);
@@ -134,6 +136,7 @@ static int info(const char *name)
     VM1Track t;
     size_t n;
     unsigned long long data, frames;
+    size_t used;
     int ret;
 
     if (!f) {
@@ -185,12 +188,13 @@ static int info(const char *name)
         data += n;
     } while (n);
     fclose(f);
-    n = data % VM1_BLOCK_SIZE;
-    if (n > VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE)
-        n = VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE;
-    frames = data / VM1_BLOCK_SIZE * VM1_FRAMES_PER_BLOCK + n / VM1_FRAME_SIZE;
-    printf(", %d Hz mono, %llu frames, %.1f s\n", h.sample_rate, frames,
-           (double)frames * TRC_FRAME_SAMPLES / h.sample_rate);
+    frames = data / h.block_size * h.block_frames +
+             vm1_block_frames(&h, data % h.block_size, &used);
+    printf(", %d Hz %s, %llu frames, %.1f s%s\n", h.sample_rate,
+           h.channels == 2 ? "stereo" : "mono", frames,
+           (double)frames * TRC_FRAME_SAMPLES / h.sample_rate,
+           h.confirmed ? "" :
+           ", layout not confirmed with a recorder's file");
     return 0;
 }
 
@@ -199,15 +203,14 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
                   int rate)
 {
     FILE *out;
-    TRCContext ctx;
-    uint8_t block[VM1_BLOCK_SIZE];
-    int to_stdout = !strcmp(out_name, "-"), failed = 0;
+    TRCContext ctx[VM1_MAX_CHANNELS];
+    VM1Header h;
+    uint8_t block[VM1_MAX_BLOCK_SIZE];   /* the header fits as well */
+    int to_stdout = !strcmp(out_name, "-"), failed = 0, channels = 1, ch;
     unsigned long long frames = 0, limited = 0;
     size_t n, incomplete = 0;
 
     if (!raw) {
-        VM1Header h;
-
         memset(block, 0, sizeof(block));
         n = read_full(in, block, VM1_HEADER_SIZE);
         switch (vm1_parse_header(block, &h)) {
@@ -225,8 +228,8 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
             return 2;
         case VM1_UNKNOWN_MODE:
             fprintf(stderr,
-                    "trcdec: %s: unknown recording mode %02x %02x %02x %02x, "
-                    "only 01 00 02 00 (HQ) is supported\n",
+                    "trcdec: %s: unknown recording mode %02x %02x %02x %02x. "
+                    "Such a file is wanted: " ISSUES "\n",
                     in_name, h.mode[0], h.mode[1], h.mode[2], h.mode[3]);
             return 2;
         default:
@@ -235,7 +238,17 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
         if (n < VM1_HEADER_SIZE)
             fprintf(stderr, "trcdec: %s: file ends inside the header\n",
                     in_name);
-        rate = h.sample_rate;
+        rate     = h.sample_rate;
+        channels = h.channels;
+        if (!h.confirmed)
+            fprintf(stderr,
+                    "trcdec: %s: a %s recording at the %s rate. This layout "
+                    "is known from Panasonic's software but not confirmed "
+                    "with a recorder's file. Please report whether the "
+                    "result sounds right: " ISSUES "\n", in_name,
+                    channels == 2 ? "stereo" : "mono",
+                    h.frame_size == 11 ? "low" :
+                    h.frame_size == 18 ? "medium" : "high");
     }
 
     if (!to_stdout && in != stdin && same_file(in, in_name, out_name)) {
@@ -250,41 +263,48 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
         perror(out_name);
         return 1;
     }
-    if (!write_wav_header(out, rate, 0xffffffff))
+    if (!write_wav_header(out, rate, channels, 0xffffffff))
         failed = 1;
 
-    trc_init(&ctx);
+    for (ch = 0; ch < channels; ch++)
+        trc_init(&ctx[ch]);
     while (!failed) {
         int16_t pcm[TRC_FRAME_SAMPLES];
-        uint8_t bytes[2 * TRC_FRAME_SAMPLES];
-        size_t pos = 0, size = VM1_FRAME_SIZE;
-        int i;
+        uint8_t bytes[2 * TRC_FRAME_SAMPLES * VM1_MAX_CHANNELS];
+        size_t pos = 0, size, used;
+        int i, left;
 
         if (raw) {
             /* one frame per turn; its length follows from its first byte */
             if (read_full(in, block, 1) < 1)
                 break;
             size = trc_frame_size(block[0]);
-            n = 1 + read_full(in, block + 1, size - 1);
+            used = n = 1 + read_full(in, block + 1, size - 1);
+            left = n == size;
         } else {
-            n = read_full(in, block, VM1_BLOCK_SIZE);
-            if (n > VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE)
-                n = VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE;
+            n    = read_full(in, block, (size_t)h.block_size);
+            size = (size_t)h.frame_size;
+            left = vm1_block_frames(&h, n, &used);
         }
         if (!n)
             break;
-        for (; pos + size <= n; pos += size) {
-            limited += trc_decode_frame(&ctx, block + pos, pcm);
-            for (i = 0; i < TRC_FRAME_SAMPLES; i++)
-                put_le(bytes + 2 * i, (uint16_t)pcm[i], 2);
-            if (fwrite(bytes, 1, sizeof(bytes), out) != sizeof(bytes)) {
+        for (; left; left--) {
+            for (ch = 0; ch < channels; ch++, pos += size) {
+                limited += trc_decode_frame(&ctx[ch], block + pos, pcm);
+                for (i = 0; i < TRC_FRAME_SAMPLES; i++)
+                    put_le(bytes + 2 * (i * channels + ch), (uint16_t)pcm[i],
+                           2);
+            }
+            size_t out_size = 2 * TRC_FRAME_SAMPLES * (size_t)channels;
+
+            if (fwrite(bytes, 1, out_size, out) != out_size) {
                 failed = 1;
                 break;
             }
             frames++;
         }
-        if (pos < n)
-            incomplete = n - pos;
+        if (pos < used)
+            incomplete = used - pos;
     }
     if (ferror(in)) {
         perror(in_name);
@@ -294,9 +314,11 @@ static int decode(FILE *in, const char *in_name, const char *out_name, int raw,
     }
 
     if (!failed && !to_stdout &&
-        frames <= 0xffffffff / (2 * TRC_FRAME_SAMPLES) &&
+        frames <= 0xffffffff / (2 * TRC_FRAME_SAMPLES * channels) &&
         (fseek(out, 0, SEEK_SET) ||
-         !write_wav_header(out, rate, frames * 2 * TRC_FRAME_SAMPLES)))
+         !write_wav_header(out, rate, channels,
+                           (uint32_t)(frames * 2 * TRC_FRAME_SAMPLES *
+                                      channels))))
         failed = 1;
     if (fclose(out) || failed) {
         fprintf(stderr, "trcdec: %s: write error\n", out_name);

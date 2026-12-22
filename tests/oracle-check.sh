@@ -16,6 +16,24 @@ oracle_pcm() { # name -> $B/name.pcm (reference decode of a public sample)
   tools/oracle.sh --fixed24 "$B/$1.bin" "$B/$1.pcm"
 }
 
+mode_pcm() { # name -> $B/name.pcm (reference decode of tests/vectors/name.vm1, one library run per channel)
+  case $1 in
+  stereo-*)
+    python3 tools/vm1-to-frames.py "tests/vectors/$1.vm1" "$B/$1.l.bin" "$B/$1.r.bin"
+    tools/oracle.sh "$B/$1.l.bin" "$B/$1.l.pcm"
+    tools/oracle.sh "$B/$1.r.bin" "$B/$1.r.pcm"
+    python3 -c 'import sys
+l, r = (open(n, "rb").read() for n in sys.argv[1:3])
+assert len(l) == len(r)
+out = bytearray(2 * len(l))
+out[0::4], out[1::4], out[2::4], out[3::4] = l[0::2], l[1::2], r[0::2], r[1::2]
+open(sys.argv[3], "wb").write(out)' "$B/$1.l.pcm" "$B/$1.r.pcm" "$B/$1.pcm" ;;
+  *)
+    python3 tools/vm1-to-frames.py "tests/vectors/$1.vm1" "$B/$1.bin"
+    tools/oracle.sh "$B/$1.bin" "$B/$1.pcm" ;;
+  esac
+}
+
 case "${1:-}" in
 '')
   oracle_pcm dictation-en
@@ -66,9 +84,10 @@ update-expected)
       tools/oracle.sh $m tests/vectors/$v.bin "$B/$v.pcm"
       echo "$(md5sum < "$B/$v.pcm" | cut -d' ' -f1)  $v"
     done
-    python3 tools/vm1-to-frames.py tests/vectors/speech.vm1 "$B/speech.bin"
-    tools/oracle.sh --fixed24 "$B/speech.bin" "$B/speech.pcm"
-    echo "$(md5sum < "$B/speech.pcm" | cut -d' ' -f1)  speech"
+    for v in speech voice mono-low mono-mid stereo-low stereo-mid stereo-high; do
+      mode_pcm $v
+      echo "$(md5sum < "$B/$v.pcm" | cut -d' ' -f1)  $v"
+    done
   } > tests/expected.md5
   cat tests/expected.md5
   ;;

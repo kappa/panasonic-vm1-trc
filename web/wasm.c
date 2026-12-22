@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /*
  * WebAssembly interface of the decoder, used by web/page.html.
- * The page asks for two buffers, copies a .VM1 file into the first and gets
- * the samples in the second.
+ * The page copies a .VM1 file into a buffer, asks how many frames it holds
+ * and gets the samples in a second buffer.
  */
 #include <string.h>
 
@@ -42,40 +42,66 @@ EXPORT(alloc) void *wasm_alloc(size_t n)
 }
 
 /**
- * Decode a whole .VM1 file. out must have room for 160 samples per 24 bytes
- * of input. Returns the number of frames, or minus the VM1_* code of
- * vm1_parse_header() if the file is not one this decoder handles.
+ * Read the header of a .VM1 file. Returns the number of frames per channel,
+ * or minus the VM1_* code of vm1_parse_header() if the file is not one this
+ * decoder handles.
  */
-EXPORT(decode) int wasm_decode(const uint8_t *in, size_t size, int16_t *out)
+EXPORT(probe) int wasm_probe(const uint8_t *in, size_t size)
 {
-    uint8_t    first[VM1_HEADER_SIZE] = { 0 };
-    TRCContext ctx;
-    size_t     pos;
-    int        frames = 0, ret;
+    uint8_t first[VM1_HEADER_SIZE] = { 0 };
+    size_t  data, used;
+    int     ret;
 
     memcpy(first, in, size < sizeof(first) ? size : sizeof(first));
     ret     = vm1_parse_header(first, &header);
     limited = 0;
     if (ret != VM1_OK)
         return -ret;
-
-    trc_init(&ctx);
-    for (pos = VM1_HEADER_SIZE; pos < size; pos += VM1_BLOCK_SIZE) {
-        size_t p         = pos;
-        size_t block_end = pos + VM1_FRAMES_PER_BLOCK * VM1_FRAME_SIZE;
-
-        if (block_end > size)
-            block_end = size;
-        for (; p + VM1_FRAME_SIZE <= block_end; p += VM1_FRAME_SIZE) {
-            limited += (unsigned)trc_decode_frame(
-                &ctx, in + p, out + (size_t)frames * TRC_FRAME_SAMPLES);
-            frames++;
-        }
-    }
-    return frames;
+    data = size > VM1_HEADER_SIZE ? size - VM1_HEADER_SIZE : 0;
+    return (int)(data / (size_t)header.block_size) * header.block_frames +
+           vm1_block_frames(&header, data % (size_t)header.block_size, &used);
 }
 
-/** Sample rate of the file last given to decode(). */
+/**
+ * Decode the file last given to probe(). out must have room for 160 samples
+ * per frame and channel; the channels' samples alternate in it.
+ */
+EXPORT(decode) void wasm_decode(const uint8_t *in, size_t size, int16_t *out)
+{
+    TRCContext ctx[VM1_MAX_CHANNELS];
+    int16_t    pcm[TRC_FRAME_SAMPLES];
+    size_t     pos, used;
+    int        channels = header.channels, ch, i, left;
+
+    for (ch = 0; ch < channels; ch++)
+        trc_init(&ctx[ch]);
+    for (pos = VM1_HEADER_SIZE; pos < size; pos += (size_t)header.block_size) {
+        const uint8_t *p = in + pos;
+
+        for (left = vm1_block_frames(&header, size - pos, &used); left;
+             left--, out += TRC_FRAME_SAMPLES * channels) {
+            for (ch = 0; ch < channels; ch++, p += header.frame_size) {
+                limited += (unsigned)trc_decode_frame(&ctx[ch], p, pcm);
+                for (i = 0; i < TRC_FRAME_SAMPLES; i++)
+                    out[i * channels + ch] = pcm[i];
+            }
+        }
+    }
+}
+
+/** Number of channels of the file last given to probe(). */
+EXPORT(channels) int wasm_channels(void)
+{
+    return header.channels;
+}
+
+/** Whether its layout has been seen in a recorder's file. */
+EXPORT(confirmed) int wasm_confirmed(void)
+{
+    return header.confirmed;
+}
+
+/** Its sample rate. */
 EXPORT(rate) int wasm_rate(void)
 {
     return header.sample_rate;

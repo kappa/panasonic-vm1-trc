@@ -61,6 +61,25 @@ build/trcdec tests/vectors/voice.vm1 build/voice.wav 2>/dev/null || true
 want=$(grep " voice\$" tests/expected.md5 | cut -d' ' -f1)
 check "recorded: voice.vm1 decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/voice.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
 
+# --- modes: the layouts known from Panasonic's programs only (tools/make-mode-vectors.sh) ---
+wav_field() { od -An -tu$3 -j$2 -N$3 "$1" | tr -d ' '; }
+for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do
+  rm -f build/$v.wav
+  build/trcdec tests/vectors/$v.vm1 build/$v.wav 2>build/$v.err || true
+  want=$(grep " $v\$" tests/expected.md5 | cut -d' ' -f1)
+  check "modes: $v decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/$v.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
+  check "modes: $v: asks for a report" grep -q "not confirmed.*github.com/kappa/panasonic-vm1-trc/issues" build/$v.err
+done
+check "modes: WAV header of a stereo recording" [ "$(wav_field build/stereo-low.wav 22 2) $(wav_field build/stereo-low.wav 24 4) $(wav_field build/stereo-low.wav 28 4) $(wav_field build/stereo-low.wav 32 2) $(wav_field build/stereo-low.wav 40 4)" = "2 8000 32000 4 96000" ]
+check "modes: WAV header of a low-rate recording" [ "$(wav_field build/mono-mid.wav 22 2) $(wav_field build/mono-mid.wav 24 4) $(wav_field build/mono-mid.wav 40 4)" = "1 8000 48000" ]
+build/trcdec tests/vectors/speech.vm1 build/speech.wav 2>build/speech.err || true
+check "modes: no such request for an HQ recording" [ ! -s build/speech.err ]
+head -c $((512 + 3 * 48 + 30)) tests/vectors/stereo-high.vm1 > build/cut-stereo.vm1
+build/trcdec build/cut-stereo.vm1 build/cut-stereo.wav 2>build/cut-stereo.err || true
+check "modes: stereo cut inside a pair: 3 whole pairs" [ "$(stat -c %s build/cut-stereo.wav)" = $((44 + 3 * 640)) ]
+check "modes: stereo cut inside a pair: says so" grep -q "30 bytes of an incomplete frame" build/cut-stereo.err
+check "modes: sanitizer build decodes all of them" sh -c 'for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do build/trcdec-san tests/vectors/$v.vm1 build/san-mode.wav 2>/dev/null && cmp -s build/san-mode.wav build/$v.wav || exit 1; done; build/trcdec-san build/cut-stereo.vm1 build/san-mode.wav 2>/dev/null'
+
 # --- robustness: fields the original decoder cannot handle, and plain noise, under the sanitizers ---
 san() { timeout 120 build/trcraw-san "$@"; }
 rc=0; san tests/vectors/oor.bin build/oor-san.pcm 2>build/oor.err || rc=$?
@@ -95,6 +114,8 @@ info() { build/trcdec --info "$@" 2>&1; }
 check "info: recording" [ "$(info tests/vectors/speech.vm1)" = "tests/vectors/speech.vm1: TRC, 12000 Hz mono, 833 frames, 11.1 s" ]
 check "info: track index" [ "$(info tests/vectors/speech.tkm)" = 'tests/vectors/speech.tkm: track 1, 2026-12-14 12:00:00, 11.1 s, 20304 bytes, "speech"' ]
 check "info: track index is recognised by file" [ "$(file -b -m magic/panasonic-sd-voice tests/vectors/speech.tkm)" = 'Panasonic SD Voice track index, first title "speech"' ]
+check "info: stereo" [ "$(info tests/vectors/stereo-mid.vm1)" = "tests/vectors/stereo-mid.vm1: TRC, 8000 Hz stereo, 150 frames, 3.0 s, layout not confirmed with a recorder's file" ]
+check "info: low rate" [ "$(info tests/vectors/mono-low.vm1)" = "tests/vectors/mono-low.vm1: TRC, 8000 Hz mono, 150 frames, 3.0 s, layout not confirmed with a recorder's file" ]
 check "info: several files" [ "$(info tests/vectors/speech.vm1 tests/vectors/speech.tkm | wc -l)" = 2 ]
 printf '\002\000Panasonic SD Voice\000\000\000\000\000\000ADPCM2\000\000\001\000\000\000' > build/adpcm.vm1
 check "info: other codec" [ "$(info build/adpcm.vm1)" = "build/adpcm.vm1: ADPCM2, mode 01 00 00 00, not decoded by trcdec" ]
@@ -129,6 +150,15 @@ if [ -f $PAGE ] && command -v node >/dev/null; then
     web $f build/webt/$n.wav >/dev/null 2>&1 || true
     check "web: $n: same WAV as trcdec" cmp -s build/webt/$n.wav build/webt/$n.ref.wav
   done
+  for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do
+    web tests/vectors/$v.vm1 build/webt/$v.wav >build/webt/$v.out 2>&1 || true
+    check "web: $v: same WAV as trcdec" cmp -s build/webt/$v.wav build/$v.wav
+    check "web: $v: marked as unconfirmed" grep -q "unconfirmed" build/webt/$v.out
+  done
+  check "web: the page asks for a report on such files" grep -q "panasonic-vm1-trc/issues" $PAGE
+  printf '\002\000Panasonic SD Voice\000\000\000\000\000\000TRC\000\000\000\000\000\001\000\003\000' > build/webt/mode3.vm1
+  rc=0; web build/webt/mode3.vm1 build/webt/x.wav >/dev/null 2>build/webt/err || rc=$?
+  check "web: unknown mode is refused, with a request for the file" [ $rc = 2 ] && check "web: unknown mode message" grep -q "wanted" build/webt/err
   check "web: reports the length" [ "$(web tests/vectors/speech.vm1 build/webt/x.wav)" = "12000 Hz, 11.1 s, 0 limited" ]
   head -c 5000 tests/vectors/speech.vm1 > build/webt/cut.vm1
   build/trcdec build/webt/cut.vm1 build/webt/cut.ref.wav 2>/dev/null
@@ -178,10 +208,10 @@ patch() { cp $en $T/$1; printf "$3" | dd of=$T/$1 bs=1 seek=$2 conv=notrunc 2>/d
 patch adpcm.vm1 26 'ADPCM2\0\0'
 run $D $T/adpcm.vm1 $T/adpcm.wav
 check "cli: other codec: exit 2, named, no output" [ $rc = 2 -a ! -e $T/adpcm.wav ] && check "cli: other codec named" grep -q ADPCM2 $T/err
-patch mode.vm1 34 '\001\000\001\000'
+patch mode.vm1 34 '\001\000\003\000'
 run $D $T/mode.vm1 $T/mode.wav
 check "cli: other mode: exit 2, no output" [ $rc = 2 -a ! -e $T/mode.wav ]
-check "cli: other mode: mode word shown" grep -q "01 00 01 00" $T/err
+check "cli: other mode: mode word shown" grep -q "01 00 03 00.*github.com/kappa/panasonic-vm1-trc/issues" $T/err
 for f in $S/dictation-jp-mo.vm1 docs/format.md; do
   run $D $f $T/no.wav
   check "cli: $(basename $f) is not accepted" [ $rc = 2 -a ! -e $T/no.wav ]

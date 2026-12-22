@@ -70,9 +70,10 @@ In a stereo file frames alternate: left, right, left, right. Each channel is a m
 by its own copy of the library (`trcL.dll`, `trcR.dll`), and a block takes as many whole pairs as fit.
 
 Only mode 2 has been seen in files. The other five rows are read from the code of the two programs, and files
-laid out this way were generated for this project with the original encoder (they are not in the repository);
-no recorder's or Panasonic program's file in these modes was available to compare with, and the generated files
-were not opened in Panasonic's software. Which of modes 0 and 1 the recorders call FQ and which SP is not known.
+laid out this way were generated for this project with the original encoder (`tests/vectors/mono-*.vm1` and
+`stereo-*.vm1`); no recorder's or Panasonic program's file in these modes was available to compare with, and the
+generated files were not opened in Panasonic's software. `trcdec` decodes these modes and says that they are
+unconfirmed. Which of modes 0 and 1 the recorders call FQ and which SP is not known.
 
 **How the programs find the padding.** They do not count frames. A frame whose first byte has its two top bits
 set is taken as padding and not decoded; the reader skips 8 bytes there (22 in the low-rate modes). On every

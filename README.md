@@ -16,7 +16,7 @@ files never leave the computer. The page is one self-contained file, `docs/index
     build/trcdec MOB001.VM1 MOB001.wav
     build/trcdec --info SD_VOICE.TKM MOB*.VM1    # recording times, lengths, titles
 
-The result is 16-bit mono WAV at 12 kHz. It is quiet, since that is the level the codec carries: Panasonic's
+The result is 16-bit WAV, mono at 12 kHz for the recorders this was made for. It is quiet, since that is the level the codec carries: Panasonic's
 software plays it four times louder (`docs/format.md`, section 5.5). C99, no dependencies; any `make` builds it.
 Tested on Linux, Windows, Android and the BSDs, mostly under emulation; `AGENTS.md` lists what exactly.
 
@@ -28,13 +28,14 @@ a tree: `unzip file.pvc`.
 | | |
 |---|---|
 | TRC, HQ mode (RR-US530/630) | yes |
-| TRC, FQ and SP modes | not yet: the codec works and the file layout is known from Panasonic's programs, but no recorder file was available to confirm it |
-| TRC stereo (other recorder models) | not yet, for the same reason |
+| TRC, FQ and SP modes | experimental: decoded as Panasonic's programs would read them; no recorder's file was available to confirm it |
+| TRC stereo (other recorder models) | experimental, for the same reason |
 | `ADPCM2` (RR-XR320/330, RR-US520/620) | no; see github.com/vvant/vm1-decoder |
 | `G.726` (SD camcorders, mobile devices) | no; FFmpeg decodes G.726 |
 
-**Samples wanted.** If you have `.VM1` files recorded in FQ or SP mode, in stereo, or by another recorder model,
-a short one would let the missing cases be added. Zip it and attach it to an issue.
+**Samples wanted.** If you have `.VM1` files recorded in FQ or SP mode, in stereo, or by another recorder model:
+`trcdec` and the page decode the first three with a note that the result is unconfirmed. Whether it sounds right
+is worth an issue either way, and a short file attached to it (zipped) would settle the matter.
 
 ## Public recordings
 

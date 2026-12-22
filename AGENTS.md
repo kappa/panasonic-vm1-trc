@@ -35,8 +35,9 @@ channel of a stereo recording. None of them is in this repository; `tools/oracle
     make memcheck       # the decoder under Valgrind: all vectors, damaged and random input, the command line
 
 `build/trcdec - -` reads standard input and writes standard output. `build/trcdec --raw -r 8000` decodes bare
-frames of the two lower rates, which `trcdec` refuses in a `.VM1`, as it does stereo: their layouts are known from
-Panasonic's programs (`docs/format.md`, section 2) but not confirmed with a recorder's file.
+frames. In a `.VM1`, the two lower rates and stereo are decoded with a request to report the result: their
+layouts are known from Panasonic's programs (`docs/format.md`, section 2) but not confirmed with a recorder's
+file. `confirmed` in `src/vm1.c` is the switch to change when one turns up.
 
 ## Portability
 
@@ -53,7 +54,8 @@ without network and can write only `build/port`, but what they build then runs o
 the vmactions project and runs them without access to the host or the network. Images, containers' output and the Wine prefix stay out of the repository, under
 `~/.cache/trcdec-port` (about 10 GB with all three BSDs) and `build/port`.
 
-Checked on 2026-12-16, all 17 checks of `tests/portable.sh` passing where run:
+Checked on 2026-12-16, all checks of `tests/portable.sh` passing where run (17 then; with the 6 added for the
+lower rates and stereo, the Linux and Windows rows were run again on 2026-12-22):
 
 | Target | Compiler | Run |
 |---|---|---|
@@ -71,7 +73,9 @@ Static Android programs for API levels below 29 abort at start, and 32-bit Bioni
 The tests compare against checksums of reference decodes (`tests/expected.md5`) made with Panasonic's `trc.dll`;
 `harness/README.md` describes how to repeat that. `tests/vectors/speech.vm1` and `enc-*.bin` are synthetic
 speech (espeak-ng) encoded with the original encoder at the three rates (`tools/make-speech-vectors.sh`), made
-for this project and under its licence; the other vectors are generated field by field.
+for this project and under its licence; `mono-*.vm1` and `stereo-*.vm1` are the same kind of speech in the
+layouts known only from Panasonic's programs (`tools/make-mode-vectors.sh`). The other vectors are generated
+field by field.
 `tests/vectors/voice.vm1` is a real recording, the author's own voice on one of these recorders in the 2000s,
 also under the project's licence.
 
