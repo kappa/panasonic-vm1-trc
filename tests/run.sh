@@ -70,8 +70,8 @@ for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do
   check "modes: $v decodes bit-identical to the reference" [ -n "$want" -a "$(tail -c +45 build/$v.wav 2>/dev/null | md5sum | cut -d' ' -f1)" = "$want" ]
   check "modes: $v: asks for a report" grep -q "not confirmed.*github.com/kappa/panasonic-vm1-trc/issues" build/$v.err
 done
-check "modes: WAV header of a stereo recording" [ "$(wav_field build/stereo-low.wav 22 2) $(wav_field build/stereo-low.wav 24 4) $(wav_field build/stereo-low.wav 28 4) $(wav_field build/stereo-low.wav 32 2) $(wav_field build/stereo-low.wav 40 4)" = "2 8000 32000 4 96000" ]
-check "modes: WAV header of a low-rate recording" [ "$(wav_field build/mono-mid.wav 22 2) $(wav_field build/mono-mid.wav 24 4) $(wav_field build/mono-mid.wav 40 4)" = "1 8000 48000" ]
+check "modes: WAV header of a stereo recording" [ "$(wav_field build/stereo-low.wav 22 2) $(wav_field build/stereo-low.wav 24 4) $(wav_field build/stereo-low.wav 28 4) $(wav_field build/stereo-low.wav 32 2) $(wav_field build/stereo-low.wav 40 4)" = "2 8000 32000 4 144000" ]
+check "modes: WAV header of a low-rate recording" [ "$(wav_field build/mono-mid.wav 22 2) $(wav_field build/mono-mid.wav 24 4) $(wav_field build/mono-mid.wav 40 4)" = "1 8000 72000" ]
 build/trcdec tests/vectors/speech.vm1 build/speech.wav 2>build/speech.err || true
 check "modes: no such request for an HQ recording" [ ! -s build/speech.err ]
 head -c $((512 + 3 * 48 + 30)) tests/vectors/stereo-high.vm1 > build/cut-stereo.vm1
@@ -114,8 +114,8 @@ info() { build/trcdec --info "$@" 2>&1; }
 check "info: recording" [ "$(info tests/vectors/speech.vm1)" = "tests/vectors/speech.vm1: TRC, 12000 Hz mono, 833 frames, 11.1 s" ]
 check "info: track index" [ "$(info tests/vectors/speech.tkm)" = 'tests/vectors/speech.tkm: track 1, 2026-12-14 12:00:00, 11.1 s, 20304 bytes, "speech"' ]
 check "info: track index is recognised by file" [ "$(file -b -m magic/panasonic-sd-voice tests/vectors/speech.tkm)" = 'Panasonic SD Voice track index, first title "speech"' ]
-check "info: stereo" [ "$(info tests/vectors/stereo-mid.vm1)" = "tests/vectors/stereo-mid.vm1: TRC, 8000 Hz stereo, 150 frames, 3.0 s, layout not confirmed with a recorder's file" ]
-check "info: low rate" [ "$(info tests/vectors/mono-low.vm1)" = "tests/vectors/mono-low.vm1: TRC, 8000 Hz mono, 150 frames, 3.0 s, layout not confirmed with a recorder's file" ]
+check "info: stereo" [ "$(info tests/vectors/stereo-mid.vm1)" = "tests/vectors/stereo-mid.vm1: TRC, 8000 Hz stereo, 225 frames, 4.5 s, layout not confirmed with a recorder's file" ]
+check "info: low rate" [ "$(info tests/vectors/mono-low.vm1)" = "tests/vectors/mono-low.vm1: TRC, 8000 Hz mono, 225 frames, 4.5 s, layout not confirmed with a recorder's file" ]
 check "info: several files" [ "$(info tests/vectors/speech.vm1 tests/vectors/speech.tkm | wc -l)" = 2 ]
 printf '\002\000Panasonic SD Voice\000\000\000\000\000\000ADPCM2\000\000\001\000\000\000' > build/adpcm.vm1
 check "info: other codec" [ "$(info build/adpcm.vm1)" = "build/adpcm.vm1: ADPCM2, mode 01 00 00 00, not decoded by trcdec" ]

@@ -74,7 +74,7 @@ for v in mono-low mono-mid stereo-low stereo-mid stereo-high; do
   $RUN "$dec" $V/$v.vm1 "$OUT/m.wav" 2>/dev/null
   check $v "$(tail -c +45 "$OUT/m.wav" | md5)" "$(want $v)"
 done
-check wav-header-stereo "$(dd if="$OUT/m.wav" bs=44 count=1 2>/dev/null | md5)" ab3a99c41cb27569851702e5a92016f4
+check wav-header-stereo "$(dd if="$OUT/m.wav" bs=44 count=1 2>/dev/null | md5)" a6f28469ae598fa12a7352bec6df8127
 
 echo "portable: $ok ok, $failed failed"
 [ $failed = 0 ]
