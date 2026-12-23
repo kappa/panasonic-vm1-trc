@@ -170,7 +170,8 @@ if [ -f $PAGE ] && command -v node >/dev/null; then
   check "web: other file is refused" [ $rc = 2 -a -s build/webt/err ]
   : > build/webt/empty; rc=0; web build/webt/empty build/webt/x.wav >/dev/null 2>&1 || rc=$?
   check "web: empty file is refused" [ $rc = 2 ]
-  check "web: the page is one file without outside references" [ "$(grep -c -E '(src|href)="https?:' $PAGE)" = 0 ]
+  check "web: the page is one file that loads nothing from outside" [ "$(grep -c -E '(src="https?:|<link[^>]*href="https?:|url\(.?https?:|@import)' $PAGE)" = 0 ]
+  check "web: the addresses it gives are links" [ "$(grep -c -E 'href="https://github.com/vvant/vm1-decoder"|a\.href = "https://" \+ part' $PAGE)" = 2 ]
 else
   echo "SKIP web: needs node"
 fi

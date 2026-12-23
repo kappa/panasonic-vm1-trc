@@ -26,6 +26,7 @@ body {
 h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
 p { margin: .5rem 0; }
 .dim { color: var(--dim); font-size: .9rem; }
+a { color: var(--accent); }
 #drop {
     margin: 1.5rem 0; padding: 2.5rem 1rem; text-align: center;
     border: 2px dashed var(--line); border-radius: 12px; background: var(--card);
@@ -80,7 +81,8 @@ archive: rename it to <code>.zip</code>, unpack it and use the <code>.VM1</code>
 inside.</p>
 <p>Recorders of other series (RR-US520/620, RR-XR320/330) store a different codec,
 ADPCM2, in files of the same name. This page says so when it meets one; see
-<code>github.com/vvant/vm1-decoder</code> for those.</p>
+<a href="https://github.com/vvant/vm1-decoder" target="_blank" rel="noopener">github.com/vvant/vm1-decoder</a>
+for those.</p>
 </details>
 
 <p class="dim">Free software (LGPL 2.1 or later). Source id <span id="source">@SOURCE@</span>.</p>
@@ -173,6 +175,22 @@ function el(tag, cls, text) {
     return e;
 }
 
+/* Put text into e, with the github.com addresses in it as links. */
+function setText(e, text) {
+    e.textContent = "";
+    for (const part of text.split(/(github\.com\/[\w.\/-]*[\w\/])/)) {
+        if (part.startsWith("github.com/")) {
+            const a = el("a", "", part);
+            a.href = "https://" + part;
+            a.target = "_blank";
+            a.rel = "noopener";
+            e.append(a);
+        } else {
+            e.append(part);
+        }
+    }
+}
+
 function clock(seconds) {
     const s = Math.round(seconds);
     const pad = (n) => String(n).padStart(2, "0");
@@ -198,18 +216,21 @@ async function convert(file) {
         info.lastChild.textContent = clock(r.seconds) + (r.limited
             ? `, ${r.limited} damaged frames: the sound there may be wrong` : "");
         row.append(save);
-        if (r.unconfirmed)
-            item.append(el("div", "dim", "This recording is in a mode known from " +
-                "Panasonic's software but not yet confirmed with a recorder's file. " +
-                "Please report whether it sounds right: " + ISSUES));
+        if (r.unconfirmed) {
+            const note = el("div", "dim");
+            setText(note, "This recording is in a mode known from Panasonic's software " +
+                "but not yet confirmed with a recorder's file. Please report whether it " +
+                "sounds right: " + ISSUES);
+            item.append(note);
+        }
         const audio = el("audio");
         audio.controls = true;
         audio.preload = "metadata";
         audio.src = url;
         item.append(audio);
     } catch (e) {
-        info.lastChild.textContent = e instanceof WebAssembly.RuntimeError || e instanceof RangeError
-            ? "The file is too large for the browser's memory." : e.message;
+        setText(info.lastChild, e instanceof WebAssembly.RuntimeError || e instanceof RangeError
+            ? "The file is too large for the browser's memory." : e.message);
         info.lastChild.className = "bad";
     }
 }
